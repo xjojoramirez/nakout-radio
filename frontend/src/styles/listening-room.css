@@ -2150,6 +2150,74 @@ body:has(.admin-page) {
   font-size: 0.76rem;
 }
 
+.sched-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: transparent;
+}
+
+.sched-menu {
+  position: fixed;
+  z-index: 40;
+  left: min(var(--mx, 50vw), calc(100vw - 280px));
+  top: min(var(--my, 40vh), calc(100vh - 180px));
+  display: grid;
+  min-width: 230px;
+  max-width: 280px;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg-1);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+.sched-menu-head {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sched-menu-head b {
+  font-size: 0.85rem;
+}
+
+.sched-menu-head .mono {
+  color: var(--muted);
+  font-size: 0.66rem;
+}
+
+.sched-menu > button[role="menuitem"] {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--cream);
+  padding: 9px 10px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sched-menu > button[role="menuitem"]:hover,
+.sched-menu > button[role="menuitem"]:focus-visible {
+  background: var(--field);
+  outline: none;
+}
+
+@media (max-width: 600px) {
+  .sched-menu {
+    left: 10px;
+    right: 10px;
+    top: auto;
+    bottom: 10px;
+    max-width: none;
+  }
+}
+
 .sform-warn {
   padding: 10px 12px;
   border: 1px solid var(--lr-danger-line);

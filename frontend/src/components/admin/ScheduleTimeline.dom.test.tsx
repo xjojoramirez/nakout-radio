@@ -28,7 +28,7 @@ const colours = new Map([
 function renderTimeline(
   overrides: Partial<Parameters<typeof ScheduleTimeline>[0]> = {},
 ) {
-  const onOpenSlot = overrides.onOpenSlot ?? vi.fn();
+  const onOpenBlock = overrides.onOpenBlock ?? vi.fn();
   const onOpenNew = overrides.onOpenNew ?? vi.fn();
   const utils = render(
     <ScheduleTimeline
@@ -38,11 +38,11 @@ function renderTimeline(
       nowMinutes={
         overrides.nowMinutes !== undefined ? overrides.nowMinutes : 300
       }
-      onOpenSlot={onOpenSlot}
+      onOpenBlock={onOpenBlock}
       onOpenNew={onOpenNew}
     />,
   );
-  return { onOpenSlot, onOpenNew, ...utils };
+  return { onOpenBlock, onOpenNew, ...utils };
 }
 
 function mockStripRect(tl: Element) {
@@ -135,11 +135,33 @@ describe("ScheduleTimeline", () => {
     expect(onOpenNew).toHaveBeenCalledWith(360);
   });
 
-  it("clicking a slot block opens it for edit and never opens the add form", () => {
-    const { onOpenSlot, onOpenNew } = renderTimeline({ nowMinutes: null });
-    fireEvent.click(screen.getByRole("button", { name: /Emo Night/ }));
-    expect(onOpenSlot).toHaveBeenCalledWith(1);
+  it("clicking a slot block opens the block menu with the clicked minute", () => {
+    const { onOpenBlock, onOpenNew, container } = renderTimeline({
+      nowMinutes: null,
+    });
+    const tl = container.querySelector(".tl") as HTMLElement;
+    mockStripRect(tl);
+    fireEvent.click(screen.getByRole("button", { name: /Emo Night/ }), {
+      clientX: 420,
+      clientY: 20,
+      detail: 1,
+    });
+    expect(onOpenBlock).toHaveBeenCalledWith(
+      1,
+      420,
+      expect.objectContaining({ x: 420, y: 20 }),
+    );
     expect(onOpenNew).not.toHaveBeenCalled();
+  });
+
+  it("opens the block menu at the slot start from the keyboard", () => {
+    const { onOpenBlock } = renderTimeline({ nowMinutes: null });
+    fireEvent.click(screen.getByRole("button", { name: /Emo Night/ }));
+    expect(onOpenBlock).toHaveBeenCalledWith(
+      1,
+      360,
+      expect.objectContaining({ x: expect.any(Number), y: expect.any(Number) }),
+    );
   });
 
   it("ignores strip clicks when the strip has no measurable width", () => {

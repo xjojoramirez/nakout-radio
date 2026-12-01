@@ -5,6 +5,7 @@ import { messageFor } from "../../utils/errors";
 import { fmtMin, minutesOf, twelveHour } from "../../utils/format";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { ScheduleTimeline, buildSegs, lastBefore, slotsForDay } from "./ScheduleTimeline";
+import type { BlockPoint } from "./ScheduleTimeline";
 import type { CurrentGenre, Genre, ScheduleSlot } from "../../types";
 
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -33,6 +34,14 @@ const VIEWS = [
 ] as const;
 type ScheduleView = (typeof VIEWS)[number]["id"];
 type Seg = ReturnType<typeof buildSegs>[number];
+
+interface BlockMenuState {
+  slotId: number;
+  day: number;
+  minute: number;
+  x: number;
+  y: number;
+}
 
 function hourLabel(hour: number): string {
   return `${hour % 12 || 12} ${hour % 24 >= 12 ? "PM" : "AM"}`;
@@ -122,10 +131,12 @@ export function SchedulePanel({
   const [formTime, setFormTime] = useState("06:00");
   const [formError, setFormError] = useState("");
   const [pendingDelete, setPendingDelete] = useState<ScheduleSlot | null>(null);
+  const [blockMenu, setBlockMenu] = useState<BlockMenuState | null>(null);
   const [intentGenre, setIntentGenre] = useState<number | null>(null);
 
   const consumedIntent = useRef(false);
   const autoOpenedIntent = useRef(false);
+  const menuTrigger = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (initialGenre != null && !consumedIntent.current) {
@@ -209,6 +220,32 @@ export function SchedulePanel({
     setFormError("");
   };
 
+  const openBlockMenu = useCallback(
+    (slotId: number, day: number, minute: number, point: BlockPoint) => {
+      menuTrigger.current = point.trigger;
+      setBlockMenu({ slotId, day, minute, x: point.x, y: point.y });
+    },
+    [],
+  );
+
+  const closeBlockMenu = useCallback((restoreFocus = true) => {
+    setBlockMenu(null);
+    if (restoreFocus) menuTrigger.current?.focus();
+    menuTrigger.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!blockMenu) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeBlockMenu();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [blockMenu, closeBlockMenu]);
+
   const openAdd = (
     minute: number | null,
     day = selDay,
@@ -282,6 +319,16 @@ export function SchedulePanel({
   };
 
   const segs = buildSegs(slots, selDay);
+  const menuSlot =
+    blockMenu != null
+      ? slots.find((slot) => slot.id === blockMenu.slotId) ?? null
+      : null;
+  const menuSeg =
+    blockMenu != null
+      ? buildSegs(slots, blockMenu.day).find(
+          (seg) => seg.kind === "slot" && seg.slot?.id === blockMenu.slotId,
+        ) ?? null
+      : null;
   const hasSlot = segs.some((s) => s.kind === "slot");
   const visibleSegs = segs.filter(
     (s) => s.kind === "gap" || !s.slot || passes(s.slot.genre_id),
@@ -344,28 +391,50 @@ export function SchedulePanel({
   const formPreview = (() => {
     if (formGenre == null || !formTime || formDays.length === 0) return null;
     const start = minutesOf(formTime);
+    const candidates = slots.filter((slot) => slot.id !== editId);
     const perDay = [...formDays]
       .sort((a, b) => a - b)
       .map((day) => {
+        const list = slotsForDay(candidates, day).map((slot) => ({
+          ...slot,
+          mins: minutesOf(slot.start_time),
+        }));
         const next =
-          slotsForDay(slots, day)
-            .filter((slot) => slot.id !== editId)
-            .map((slot) => ({
-              ...slot,
-              mins: minutesOf(slot.start_time),
-            }))
+          list
             .filter((slot) => slot.mins > start)
             .sort((a, b) => a.mins - b.mins)[0] ?? null;
-        return { day, next, end: next ? next.mins : 1440 };
+        const beforeList = list
+          .filter((slot) => slot.mins < start)
+          .sort((a, b) => a.mins - b.mins);
+        const beforeSlot =
+          beforeList.length > 0 ? beforeList[beforeList.length - 1] : null;
+        const carry = beforeSlot ? null : lastBefore(candidates, day);
+        return {
+          day,
+          next,
+          before: beforeSlot ?? carry?.slot ?? null,
+          end: next ? next.mins : 1440,
+        };
       });
     const first = perDay[0];
     return {
       start,
       end: first.end,
       next: first.next,
+      before: first.before,
       sameEnd: perDay.every((entry) => entry.end === first.end),
+      sameBefore: perDay.every(
+        (entry) =>
+          (entry.before?.id ?? null) === (first.before?.id ?? null),
+      ),
     };
   })();
+
+  const editingSlot =
+    editId != null ? slots.find((slot) => slot.id === editId) ?? null : null;
+  const movesSlot = Boolean(
+    editingSlot && formTime && formTime !== editingSlot.start_time,
+  );
 
   const sameStartConflicts =
     formTime && formDays.length > 0
@@ -383,6 +452,9 @@ export function SchedulePanel({
       ),
     ),
   ).sort((a, b) => a - b);
+  const conflictNames = Array.from(
+    new Set(sameStartConflicts.map((slot) => slot.genre_name)),
+  ).join(", ");
 
   const dimmedGenres = new Set(
     genres.filter((g) => !passes(g.id)).map((g) => g.id),
@@ -503,8 +575,11 @@ export function SchedulePanel({
           slots={slots}
           colours={colours}
           nowMinutes={selDay === todayIdx ? nowMinutes : null}
-          onOpenSlot={openEdit}
+          onOpenBlock={(slotId, minute, point) =>
+            openBlockMenu(slotId, selDay, minute, point)
+          }
           onOpenNew={(minute) => openAdd(minute)}
+          menuSlotId={blockMenu?.slotId ?? null}
           dimmedGenres={dimmedGenres}
         />
         <p className="hint">
@@ -649,10 +724,35 @@ export function SchedulePanel({
                           title={`${s.genre_name} · ${twelveHour(seg.from)} to ${twelveHour(seg.to)}`}
                           aria-label={`${s.genre_name}, ${twelveHour(
                             seg.from,
-                          )} to ${twelveHour(seg.to)}. Edit slot.`}
+                          )} to ${twelveHour(seg.to)}. Open actions.`}
+                          aria-haspopup="menu"
+                          aria-expanded={blockMenu?.slotId === s.id}
                           onClick={(e) => {
                             e.stopPropagation();
-                            openEdit(s.id);
+                            const bar =
+                              e.currentTarget.closest(".wkbar") as HTMLElement | null;
+                            const rect = bar?.getBoundingClientRect();
+                            let minute = minutesOf(s.start_time);
+                            if (e.detail !== 0 && rect && rect.width) {
+                              const raw =
+                                ((e.clientX - rect.left) / rect.width) * 1440;
+                              minute = Math.min(
+                                1410,
+                                Math.max(0, Math.round(raw / 30) * 30),
+                              );
+                            }
+                            const box = e.currentTarget.getBoundingClientRect();
+                            openBlockMenu(s.id, day, minute, {
+                              x:
+                                e.detail === 0 || !e.clientX
+                                  ? box.left + box.width / 2
+                                  : e.clientX,
+                              y:
+                                e.detail === 0 || !e.clientY
+                                  ? box.bottom
+                                  : e.clientY,
+                              trigger: e.currentTarget,
+                            });
                           }}
                         >
                           <span className="bn">{s.genre_name}</span>
@@ -685,9 +785,9 @@ export function SchedulePanel({
         </div>
       </div>
       <p className="hint">
-        Click a block to edit it, empty space to add a slot, or a day name to
-        open that day. Hover a block for its full name and time. The number
-        beside a day is how many slots start on it.
+        Click a block for edit or insert, empty space to add a slot, or a day
+        name to open that day. Hover a block for its full name and time. The
+        number beside a day is how many slots start on it.
       </p>
     </div>
   );
@@ -1084,15 +1184,31 @@ export function SchedulePanel({
               )}
             </div>
 
+            {movesSlot && editingSlot && formTime && (
+              <div className="sform-warn" role="status">
+                <b>This moves the slot</b> from{" "}
+                {twelveHour(minutesOf(editingSlot.start_time))} to{" "}
+                {twelveHour(minutesOf(formTime))}.{" "}
+                {twelveHour(minutesOf(editingSlot.start_time))} will no longer
+                have a scheduled start.{" "}
+                <button
+                  type="button"
+                  className="btn-link"
+                  onClick={() => {
+                    setEditId(null);
+                    setFormError("");
+                  }}
+                >
+                  Add as a new slot at {twelveHour(minutesOf(formTime))} instead
+                </button>
+              </div>
+            )}
+
             {sameStartConflicts.length > 0 && (
               <div className="sform-warn" role="status">
-                <b>Heads up:</b>{" "}
-                {sameStartConflicts.length === 1
-                  ? "another slot already starts"
-                  : `${sameStartConflicts.length} slots already start`}{" "}
-                at {twelveHour(minutesOf(formTime))} on{" "}
-                {formatDays(conflictDays)}. Both will be saved; when start
-                times tie, the newer slot takes precedence.
+                <b>Heads up:</b> A slot already starts at{" "}
+                {twelveHour(minutesOf(formTime))} on {formatDays(conflictDays)}{" "}
+                ({conflictNames}). Choose another time, or edit that slot.
               </div>
             )}
 
@@ -1116,6 +1232,16 @@ export function SchedulePanel({
                     {fmtMin(formPreview.end - formPreview.start)}
                   </span>
                 </div>
+                <div className="hint sform-preview-before">
+                  {formPreview.before ? (
+                    <>
+                      Before: <b>{formPreview.before.genre_name}</b> now ends at{" "}
+                      <b>{twelveHour(formPreview.start)}</b>.
+                    </>
+                  ) : (
+                    "Before: Nothing scheduled."
+                  )}
+                </div>
                 <div className="hint sform-preview-next">
                   {formPreview.next ? (
                     <>
@@ -1126,6 +1252,11 @@ export function SchedulePanel({
                     "No next slot — it runs until midnight."
                   )}
                 </div>
+                {!formPreview.sameBefore && (
+                  <div className="hint">
+                    Other selected days start at a different time.
+                  </div>
+                )}
                 {!formPreview.sameEnd && (
                   <div className="hint">
                     Other selected days end at a different time.
@@ -1167,6 +1298,57 @@ export function SchedulePanel({
           </form>
         )}
       </div>
+
+      {blockMenu && menuSlot && (
+        <>
+          <div
+            className="sched-menu-backdrop"
+            onClick={() => closeBlockMenu()}
+            aria-hidden="true"
+          />
+          <div
+            className="sched-menu"
+            role="menu"
+            aria-label={`Actions for ${menuSlot.genre_name}`}
+            style={
+              {
+                "--mx": `${blockMenu.x}px`,
+                "--my": `${blockMenu.y}px`,
+              } as CSSProperties
+            }
+          >
+            <div className="sched-menu-head">
+              <b>{menuSlot.genre_name}</b>
+              <span className="mono">
+                {menuSeg
+                  ? `${twelveHour(menuSeg.from)} to ${twelveHour(menuSeg.to)}`
+                  : twelveHour(minutesOf(menuSlot.start_time))}
+              </span>
+            </div>
+            <button
+              type="button"
+              role="menuitem"
+              autoFocus
+              onClick={() => {
+                closeBlockMenu(false);
+                openEdit(menuSlot.id);
+              }}
+            >
+              Edit slot
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                closeBlockMenu(false);
+                openAdd(blockMenu.minute, blockMenu.day);
+              }}
+            >
+              Insert a slot at {twelveHour(blockMenu.minute)}
+            </button>
+          </div>
+        </>
+      )}
 
       {pendingDelete && (
         <ConfirmDialog
