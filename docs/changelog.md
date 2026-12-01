@@ -3,6 +3,39 @@
 Most recent entries first. Each entry notes whether a Docker container
 restart is required (see `AGENTS.md` for the restart commands).
 
+## 2026-12-01 - sync the latest live library and broadcast state to local
+
+Live had moved on since the last sync: 12 new tracks, 12 new detail records,
+182 new chart rows and 11 new schedule slots. A consistent snapshot of live was
+copied over the local database so both sides serve the same library, play
+history and broadcast state.
+
+- Took a SQLite backup snapshot of the live database.
+- Backed up the local database, stopped the local backend, replaced
+  `/data/radio.db` with the live snapshot, restored ownership and removed stale
+  `-wal`/`-shm` files, then started the backend.
+- Backups: `local-radio-pre-live-sync-20261201.db` and
+  `/data/live-radio-snapshot-20261201.db`.
+- Files touched:
+  - `docs/changelog.md`
+  - local and live SQLite databases in their Docker volumes (not tracked)
+- **Container restart required?** No rebuild. The local `backend` container was
+  stopped and started only to swap the database file.
+- **Verification:**
+  - Local and live table counts match: 1,163 tracks, 1,127 details, 1,112
+    play-history rows, 9,290 chart rows, 11 genres, 11 playlists, 25 schedule
+    slots and 13 settings.
+  - The `broadcast_state` checksum matches on both sides
+    (`3f5dff084aeb948b3a504825339d09f2`), and `video_overrides` is identical.
+  - Local and live `/api/now` both reported I Was Only Joking by Rod Stewart
+    (`Dbm8ZxIy98I`, 368 seconds, source `schedule`) within one second of each
+    other.
+  - Local listener check: iframe `Dbm8ZxIy98I`, `readyState: 4`,
+    `paused: false`, current time advanced from 0:42 to 0:45.
+  - Headless embed test of all 12 newly added uploads: every one reached
+    `readyState: 4` and played.
+  - `pragma quick_check` is `ok` on both databases.
+
 ## 2026-11-27 - swap the unembeddable Redbone video for a playable album upload
 
 The listener page showed Redbone by Childish Gambino but the embed reported
