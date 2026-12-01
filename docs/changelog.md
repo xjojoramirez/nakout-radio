@@ -36,6 +36,45 @@ history and broadcast state.
     `readyState: 4` and played.
   - `pragma quick_check` is `ok` on both databases.
 
+## 2026-12-01 - split schedule blocks with a block menu instead of moving the slot
+
+Clicking a schedule block opened the edit form directly. Changing the start
+time moved the existing slot, so entering 8:00 inside a 7:00-10:30 block made
+the 7:00 start disappear. The block menu now separates editing from inserting,
+and inserting at 8:00 keeps the 7:00 slot, ends it at 8:00, and runs the new
+slot from 8:00 to 10:30.
+
+- Clicking a block in the Week or Day timeline now opens a small menu with
+  "Edit slot" and "Insert a slot at HH:MM".
+- The insert form preview shows the previous genre ending at the new start,
+  the new slot's range and the next slot.
+- Changing a start time in the edit form shows a move warning and an
+  "Add as a new slot at HH:MM instead" action that leaves the original slot
+  untouched.
+- The duplicate-start warning now matches the backend: duplicates are rejected
+  with 409, not saved with the newer slot winning.
+- Files touched:
+  - `frontend/src/components/admin/ScheduleTimeline.tsx`
+  - `frontend/src/components/admin/SchedulePanel.tsx`
+  - `frontend/src/styles/listening-room.css`
+  - `frontend/src/components/admin/ScheduleTimeline.dom.test.tsx`
+  - `frontend/src/components/admin/SchedulePanel.dom.test.tsx`
+  - `docs/superpowers/specs/2026-12-01-schedule-insert-menu-design.md`
+  - `docs/changelog.md`
+- **Container restart required?** Yes, frontend only:
+  `docker compose up -d --build frontend`
+- **Verification:**
+  - `npm test` - 379 tests passed.
+  - `npm run typecheck` - clean.
+  - `npm run lint` - clean.
+  - Local Studio check on a copy of the live database: a 7:00-10:30 block,
+    inserted Grunge at 8:00, and saved. The slot count went from 25 to 26,
+    Monday kept 7:00 Alt R&B and added 8:00 Grunge, and the preview showed
+    "Before: Alt R&B / Neo-soulfunk now ends at 8:00 AM." and "Next: Reggae
+    at 10:30 AM."
+  - The edit form showed "This moves the slot from 7:00 AM to 9:00 AM.
+    7:00 AM will no longer have a scheduled start." and the add-as-new action.
+
 ## 2026-11-27 - swap the unembeddable Redbone video for a playable album upload
 
 The listener page showed Redbone by Childish Gambino but the embed reported

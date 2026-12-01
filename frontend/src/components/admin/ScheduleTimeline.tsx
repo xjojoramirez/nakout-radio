@@ -74,10 +74,18 @@ interface Props {
   slots: ScheduleSlot[];
   colours: Map<number, string>;
   nowMinutes: number | null;
-  onOpenSlot: (id: number) => void;
+  onOpenBlock: (slotId: number, minute: number, point: BlockPoint) => void;
   onOpenNew: (minute: number) => void;
+  /** Slot whose action menu is open, for aria-expanded. */
+  menuSlotId?: number | null;
   /** Genres hidden by the studio filter; blocks stay in place but dim. */
   dimmedGenres?: Set<number>;
+}
+
+export interface BlockPoint {
+  x: number;
+  y: number;
+  trigger: HTMLElement;
 }
 
 export function ScheduleTimeline({
@@ -85,8 +93,9 @@ export function ScheduleTimeline({
   slots,
   colours,
   nowMinutes,
-  onOpenSlot,
+  onOpenBlock,
   onOpenNew,
+  menuSlotId,
   dimmedGenres,
 }: Props) {
   const segs = buildSegs(slots, day);
@@ -99,6 +108,27 @@ export function ScheduleTimeline({
     const raw = ((e.clientX - rect.left) / rect.width) * 1440;
     const min = Math.round(raw / 30) * 30;
     onOpenNew(Math.min(1410, Math.max(0, min)));
+  };
+
+  const handleBlockClick = (
+    e: MouseEvent<HTMLButtonElement>,
+    slotId: number,
+    from: number,
+  ) => {
+    e.stopPropagation();
+    const strip = e.currentTarget.closest(".tl") as HTMLElement | null;
+    const rect = strip?.getBoundingClientRect();
+    let minute = from;
+    if (e.detail !== 0 && rect && rect.width) {
+      const raw = ((e.clientX - rect.left) / rect.width) * 1440;
+      minute = Math.min(1410, Math.max(0, Math.round(raw / 30) * 30));
+    }
+    const box = e.currentTarget.getBoundingClientRect();
+    onOpenBlock(slotId, minute, {
+      x: e.detail === 0 || !e.clientX ? box.left + box.width / 2 : e.clientX,
+      y: e.detail === 0 || !e.clientY ? box.bottom : e.clientY,
+      trigger: e.currentTarget,
+    });
   };
 
   return (
@@ -118,6 +148,9 @@ export function ScheduleTimeline({
                   type="button"
                   className={`blk${dimmedGenres?.has(s.genre_id) ? " dim" : ""}`}
                   title={`${s.genre_name} · ${twelveHour(seg.from)} to ${twelveHour(seg.to)}`}
+                  aria-label={`${s.genre_name}, ${twelveHour(seg.from)} to ${twelveHour(seg.to)}. Open actions.`}
+                  aria-haspopup="menu"
+                  aria-expanded={menuSlotId === s.id}
                   style={
                     {
                       left: `${(seg.from / 1440) * 100}%`,
@@ -125,7 +158,7 @@ export function ScheduleTimeline({
                       "--gc": colours.get(s.genre_id) ?? "var(--amber)",
                     } as CSSProperties
                   }
-                  onClick={() => onOpenSlot(s.id)}
+                  onClick={(e) => handleBlockClick(e, s.id, seg.from)}
                 >
                   <span className="bn">{s.genre_name}</span>
                   <span className="bt">{twelveHour(seg.from)}</span>

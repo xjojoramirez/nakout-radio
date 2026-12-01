@@ -113,6 +113,14 @@ async function openMonDay() {
   return group;
 }
 
+async function openMonEditor() {
+  await openMonDay();
+  fireEvent.click(screen.getByRole("button", { name: /Emo Night/ }));
+  const menu = await screen.findByRole("menu");
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Edit slot" }));
+  return screen.findByTestId("slot-form");
+}
+
 function chooseGenre(name: "Emo Night" | "NU Metal") {
   const genre = genres.find((item) => item.name === name);
   fireEvent.change(screen.getByLabelText("Genre"), {
@@ -267,12 +275,21 @@ describe("SchedulePanel", () => {
     expect(groups[0].textContent).toContain("NU Metal");
   });
 
-  it("clicking a timeline block opens the prefilled edit form", async () => {
+  it("clicking a timeline block opens the block menu and edits from it", async () => {
     renderPanel();
     await openMonDay();
     fireEvent.click(screen.getByRole("button", { name: /Emo Night/ }));
-    expect(await screen.findByText("Edit slot")).toBeInTheDocument();
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu).getByRole("menuitem", { name: "Edit slot" }),
+    ).toBeInTheDocument();
+    expect(
+      within(menu).getByRole("menuitem", { name: "Insert a slot at 6:00 AM" }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Edit slot" }));
+    expect(await screen.findByTestId("slot-form")).toBeInTheDocument();
     const form = screen.getByTestId("slot-form");
+    expect(within(form).getByText("Edit slot")).toBeInTheDocument();
     expect(within(form).getByLabelText("Genre")).toHaveValue("1");
     expect(within(form).getByLabelText("Start time")).toHaveValue("06:00");
     for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri"]) {
@@ -292,6 +309,53 @@ describe("SchedulePanel", () => {
     expect(
       within(form).getByRole("button", { name: "Save slot" }),
     ).toBeEnabled();
+  });
+
+  it("opens the add form at the clicked minute from a week block", async () => {
+    const { container } = renderPanel();
+    await screen.findByText(/On air:/);
+    const mondayBar = screen.getByRole("group", { name: "Monday timeline" });
+    Object.defineProperty(mondayBar, "getBoundingClientRect", {
+      value: () => ({
+        left: 0,
+        width: 1440,
+        top: 0,
+        right: 1440,
+        bottom: 36,
+        height: 36,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }),
+      configurable: true,
+    });
+    fireEvent.click(within(mondayBar).getByRole("button", { name: /Emo Night/ }), {
+      clientX: 420,
+      clientY: 20,
+      detail: 1,
+    });
+    const menu = await screen.findByRole("menu");
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Insert a slot at 7:00 AM" }),
+    );
+    const form = await screen.findByTestId("slot-form");
+    expect(within(form).getByLabelText("Start time")).toHaveValue("07:00");
+    expect(within(form).getByRole("button", { name: "Mon" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(container.querySelector(".sched-menu")).toBeNull();
+  });
+
+  it("closes the block menu with Escape", async () => {
+    renderPanel();
+    await openMonDay();
+    fireEvent.click(screen.getByRole("button", { name: /Emo Night/ }));
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
+    );
   });
 
   it("opens the add form with sentence preview and gates save on the genre", async () => {
@@ -435,9 +499,7 @@ describe("SchedulePanel", () => {
   it("saves an edit through updateSlot with the toggled days", async () => {
     mocked.updateSlot.mockResolvedValue({});
     renderPanel();
-    await openMonDay();
-    fireEvent.click(screen.getByRole("button", { name: /Emo Night/ }));
-    const form = await screen.findByTestId("slot-form");
+    const form = await openMonEditor();
     fireEvent.change(within(form).getByLabelText("Start time"), {
       target: { value: "08:00" },
     });
@@ -457,8 +519,7 @@ describe("SchedulePanel", () => {
 
   it("cancel closes the form", async () => {
     renderPanel();
-    await openMonDay();
-    fireEvent.click(screen.getByRole("button", { name: /Emo Night/ }));
+    await openMonEditor();
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     expect(screen.queryByTestId("slot-form")).not.toBeInTheDocument();
   });
@@ -634,10 +695,36 @@ describe("SchedulePanel", () => {
     expect(preview).toHaveTextContent("7:00 AM");
     expect(preview).toHaveTextContent("9:30 AM");
     expect(preview).toHaveTextContent("2h 30m");
+    expect(preview).toHaveTextContent("Before: Emo Night now ends at 7:00 AM.");
     expect(preview).toHaveTextContent("Next: NU Metal at 9:30 AM.");
     expect(preview).toHaveTextContent(
       "Other selected days end at a different time.",
     );
+  });
+
+  it("warns that changing an edit start time moves the slot", async () => {
+    renderPanel();
+    await openMonDay();
+    fireEvent.click(screen.getByRole("button", { name: /Emo Night/ }));
+    const menu = await screen.findByRole("menu");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Edit slot" }));
+    const form = await screen.findByTestId("slot-form");
+    fireEvent.change(within(form).getByLabelText("Start time"), {
+      target: { value: "08:00" },
+    });
+
+    expect(within(form).getByRole("status")).toHaveTextContent(
+      "This moves the slot from 6:00 AM to 8:00 AM. 6:00 AM will no longer have a scheduled start.",
+    );
+
+    fireEvent.click(
+      within(form).getByRole("button", {
+        name: "Add as a new slot at 8:00 AM instead",
+      }),
+    );
+    expect(within(form).getByText("Add a slot")).toBeInTheDocument();
+    expect(within(form).getByLabelText("Start time")).toHaveValue("08:00");
+    expect(within(form).queryByText(/This moves the slot/)).toBeNull();
   });
 
   it("warns when another slot starts at the same time", async () => {
@@ -651,7 +738,7 @@ describe("SchedulePanel", () => {
     });
 
     expect(await within(form).findByRole("status")).toHaveTextContent(
-      /another slot already starts at 9:30 AM on Mon\./,
+      "A slot already starts at 9:30 AM on Mon (NU Metal). Choose another time, or edit that slot.",
     );
   });
 
@@ -659,10 +746,7 @@ describe("SchedulePanel", () => {
     mocked.deleteSlot.mockResolvedValue({ status: "deleted" });
     renderPanel();
     await screen.findByText(/On air:/);
-    fireEvent.click(
-      screen.getAllByRole("button", { name: /Emo Night, 6:00 AM/ })[0],
-    );
-    const form = await screen.findByTestId("slot-form");
+    const form = await openMonEditor();
     fireEvent.click(within(form).getByRole("button", { name: "Delete slot" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
