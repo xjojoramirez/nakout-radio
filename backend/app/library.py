@@ -122,6 +122,65 @@ def apply_video_overrides(
         )
 
 
+TRACK_METADATA_OVERRIDES_KEY = "track_metadata_overrides"
+METADATA_OVERRIDE_FIELDS: tuple[str, ...] = ("title", "artist")
+
+
+def track_metadata_overrides(session: Session) -> dict[str, dict[str, str]]:
+    """Read manual title/artist corrections from settings.
+
+    A playlist sync rewrites ``title`` and ``artist`` from YouTube on every
+    run, so an upload whose metadata is wrong would lose a hand correction.
+    The setting maps a video id to the reviewed values that should win over
+    the synced ones::
+
+        {"V6cMkhhqn6k": {"title": "Feeling Alright", "artist": "Rebelution"}}
+
+    Unknown fields and blank values are ignored so a malformed setting can
+    never empty a track's title or artist.
+    """
+    row = session.get(Setting, TRACK_METADATA_OVERRIDES_KEY)
+    if row is None or not row.value:
+        return {}
+    try:
+        data = json.loads(row.value)
+    except (TypeError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    overrides: dict[str, dict[str, str]] = {}
+    for video_id, values in data.items():
+        if not isinstance(video_id, str) or not video_id:
+            continue
+        if not isinstance(values, dict):
+            continue
+        clean = {
+            field: value.strip()
+            for field, value in values.items()
+            if field in METADATA_OVERRIDE_FIELDS
+            and isinstance(value, str)
+            and value.strip()
+        }
+        if clean:
+            overrides[video_id] = clean
+    return overrides
+
+
+def apply_track_metadata_overrides(
+    session: Session, incoming: list[IncomingTrack]
+) -> None:
+    """Overlay manual title/artist corrections onto incoming tracks."""
+    overrides = track_metadata_overrides(session)
+    if not overrides:
+        return
+    for item in incoming:
+        override = overrides.get(item.youtube_video_id)
+        if not override:
+            continue
+        for name, value in override.items():
+            setattr(item, name, value)
+
+
 @dataclass
 class ReconcileResult:
     memberships_added: int = 0
@@ -722,13 +781,15 @@ def apply_snapshot(
     incoming: dict[str, list[IncomingTrack]] = {
         manifest.youtube_playlist_id: [] for manifest in snapshot.playlists
     }
+    overrides = track_metadata_overrides(session)
     for track in snapshot.tracks:
+        override = overrides.get(track.youtube_video_id, {})
         for membership in track.playlists:
             incoming[membership.youtube_playlist_id].append(
                 IncomingTrack(
                     youtube_video_id=track.youtube_video_id,
-                    title=track.title,
-                    artist=track.artist,
+                    title=override.get("title", track.title),
+                    artist=override.get("artist", track.artist),
                     thumbnail_url=track.thumbnail_url,
                     duration_seconds=track.duration_seconds,
                     position=membership.position,
@@ -751,6 +812,7 @@ def apply_snapshot(
         changed_video_ids |= result.changed_video_ids
 
     for track in snapshot.tracks:
+        override = overrides.get(track.youtube_video_id, {})
         rows = session.exec(
             select(TrackCache).where(
                 TrackCache.youtube_video_id == track.youtube_video_id
@@ -764,8 +826,8 @@ def apply_snapshot(
             row = TrackCache(
                 playlist_id=None,
                 youtube_video_id=track.youtube_video_id,
-                title=track.title,
-                artist=track.artist,
+                title=override.get("title", track.title),
+                artist=override.get("artist", track.artist),
                 thumbnail_url=track.thumbnail_url,
                 duration_seconds=track.duration_seconds,
                 position=0,
@@ -783,6 +845,8 @@ def apply_snapshot(
                 "duration_seconds",
             ):
                 value = getattr(track, field_name)
+                if field_name in METADATA_OVERRIDE_FIELDS:
+                    value = override.get(field_name, value)
                 if getattr(row, field_name) != value:
                     setattr(row, field_name, value)
                     row_changed = True

@@ -224,6 +224,38 @@ def test_sync_applies_video_override():
         assert rows[0].duration_seconds == 100
 
 
+def test_sync_applies_track_metadata_override():
+    engine = _engine()
+    _genre_and_playlist(engine)
+    with Session(engine) as s:
+        s.add(
+            Setting(
+                key="track_metadata_overrides",
+                value=(
+                    '{"v1": {"title": "Fixed Title", '
+                    '"artist": "Right Artist"}}'
+                ),
+            )
+        )
+        s.commit()
+
+    with Session(engine) as s:
+        pl = s.exec(select(Playlist)).one()
+        sync_playlist(
+            s,
+            pl,
+            lambda _id: [
+                TrackData("v1", "Wrong Title", "Uploader", "u1", 0, 100)
+            ],
+        )
+
+    with Session(engine) as s:
+        row = s.exec(select(TrackCache)).one()
+        assert row.title == "Fixed Title"
+        assert row.artist == "Right Artist"
+        assert row.duration_seconds == 100
+
+
 def test_sync_video_override_keeps_row_id_on_resync():
     engine = _engine()
     _genre_and_playlist(engine)
