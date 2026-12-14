@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     frontend_origin: str = "http://localhost:5173"
     cache_ttl_minutes: int = 60
     track_gap_seconds: float = 2.0
-    preload_lead_seconds: float = 20.0
+    preload_lead_seconds: float = 10.0
     cookie_secure: bool = True
     library_api_key: str = ""
     library_import_enabled: bool = False
