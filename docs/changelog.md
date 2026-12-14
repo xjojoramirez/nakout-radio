@@ -3,6 +3,33 @@
 Most recent entries first. Each entry notes whether a Docker container
 restart is required (see `AGENTS.md` for the restart commands).
 
+## 2026-12-14 - cue the next track early, buffer it only for the last five seconds
+
+The pre-roll used to play the next track muted for the whole
+`PRELOAD_LEAD_SECONDS` window (20 s), downloading and decoding tens of
+seconds of a song that might never air. It now cues the video (load + pause)
+at the top of a shorter 10 s lead window, then starts muted playback only five
+seconds before the boundary. The swap still seeks to the live position, so
+the pre-rolled buffer is reused. Connections with Save-Data or an effective
+type of `slow-2g`/`2g`/`3g` skip the pre-roll and fall back to the existing 2 s
+gap warm load, and muted buffering stays parked while a background app owns
+the audio focus.
+
+- Files touched:
+  - `frontend/src/hooks/useYouTubePlayer.ts`
+  - `frontend/src/hooks/useYouTubePlayer.dom.test.ts`
+  - `backend/app/config.py`
+  - `backend/app/schemas.py`
+  - `backend/.env.example`
+  - `backend/tests/test_config.py`
+  - `docs/changelog.md`
+- **Container restart required?** Yes — both frontend and backend:
+  `docker compose up -d --build backend frontend`
+- **Verification:**
+  - Frontend: `npm test` (383 passed), `npm run typecheck`, `npm run lint`.
+  - Backend: `.venv\Scripts\python.exe -m pytest -q` (499 passed),
+    `.venv\Scripts\python.exe -m ruff check .`.
+
 ## 2026-12-01 - sync the latest live library and broadcast state to local
 
 Live had moved on since the last sync: 12 new tracks, 12 new detail records,

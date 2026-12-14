@@ -9,6 +9,11 @@ const DRIFT_THRESHOLD = 3;
 const AUTOPLAY_FALLBACK_MS = 1500;
 const RESUME_THROTTLE_MS = 3000;
 const POST_SWAP_GRACE_MS = 3000;
+/**
+ * Muted playback window that forces the pre-roll to buffer before a swap.
+ * The lead window cues the video; only these last seconds are streamed ahead.
+ */
+const PRELOAD_PLAY_MS = 5000;
 
 interface YTPlayer {
   loadVideoById: (opts: { videoId: string; startSeconds?: number }) => void;
@@ -92,6 +97,24 @@ function isPlayerReady(player: YTPlayer | null): player is YTPlayer {
 /** True while the page is backgrounded (app switch, screen lock, other tab). */
 function isPageHidden(): boolean {
   return document.visibilityState !== "visible";
+}
+
+interface NetworkInformation {
+  saveData?: boolean;
+  effectiveType?: string;
+}
+
+/**
+ * The pre-roll costs listener data, so skip it on metered or slow
+ * connections. The 2 s gap preload still warm-loads the next track.
+ */
+function preloadAllowed(): boolean {
+  const connection = (
+    navigator as Navigator & { connection?: NetworkInformation }
+  ).connection;
+  if (!connection) return true;
+  if (connection.saveData) return false;
+  return !["slow-2g", "2g", "3g"].includes(connection.effectiveType ?? "");
 }
 
 /**
@@ -186,6 +209,7 @@ export function useYouTubePlayer(
   const backgroundInterruptedRef = useRef(false);
   const preloadRef = useRef<YTPlayer | null>(null);
   const preloadVideoRef = useRef<string | null>(null);
+  const preloadStartedRef = useRef(false);
   const preloadFailedRef = useRef(false);
   const preloadTimerRef = useRef<number | null>(null);
   const preloadSwapAtRef = useRef<number | null>(null);
@@ -302,6 +326,7 @@ export function useYouTubePlayer(
       }
     }
     preloadVideoRef.current = null;
+    preloadStartedRef.current = false;
   }, []);
 
   const handleError = useCallback(
@@ -377,6 +402,7 @@ export function useYouTubePlayer(
       playerRef.current = preload;
       preloadRef.current = previous;
       preloadVideoRef.current = null;
+      preloadStartedRef.current = false;
       preloadedVideoRef.current = null;
       currentVideoRef.current = videoId;
       endedRef.current = false;
@@ -499,6 +525,7 @@ export function useYouTubePlayer(
       if (currentVideoRef.current !== current.track.youtube_video_id) return;
       if (current.preloadLead <= 0 || preloadFailedRef.current) return;
       if (current.secondsUntilStart === null) return;
+      if (!preloadAllowed()) return;
       const boundaryAt =
         current.fetchedAt +
         current.rttMs / 2 +
@@ -508,19 +535,35 @@ export function useYouTubePlayer(
       const preload = ensurePreloadPlayer();
       if (!preload || !isPlayerReady(preload)) return;
       const nextId = current.nextTrack.youtube_video_id;
+      const cueOnly = Date.now() < boundaryAt - PRELOAD_PLAY_MS;
       try {
         if (preloadVideoRef.current !== nextId) {
+          // Cue only: load the video and pause at the top of the lead window.
+          // That keeps a warm player without streaming ahead for its length.
           preload.mute();
           preload.loadVideoById({ videoId: nextId, startSeconds: 0 });
-          preload.playVideo();
-        } else if (
-          window.YT &&
-          preload.getPlayerState() !== window.YT.PlayerState.PLAYING
+          if (cueOnly) preload.pauseVideo();
+          preloadVideoRef.current = nextId;
+          preloadStartedRef.current = false;
+        }
+        // Start muted playback late: a few seconds of buffer is enough for
+        // the swap and avoids downloading most of the next song. Keep it
+        // parked while a background app owns the audio focus.
+        const yt = window.YT;
+        const preloadState = preload.getPlayerState();
+        const stalled =
+          yt != null &&
+          (preloadState === yt.PlayerState.PAUSED ||
+            preloadState === yt.PlayerState.CUED);
+        if (
+          !cueOnly &&
+          (!preloadStartedRef.current || stalled) &&
+          !(isPageHidden() && backgroundInterruptedRef.current)
         ) {
           preload.mute();
           preload.playVideo();
+          preloadStartedRef.current = true;
         }
-        preloadVideoRef.current = nextId;
       } catch {
         preloadFailedRef.current = true;
       }
@@ -791,6 +834,7 @@ export function useYouTubePlayer(
       const preload = preloadRef.current;
       preloadRef.current = null;
       preloadVideoRef.current = null;
+      preloadStartedRef.current = false;
       preloadFailedRef.current = false;
       lastSwapAtRef.current = null;
       clearPreloadTimer();

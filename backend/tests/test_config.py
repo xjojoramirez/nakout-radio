@@ -58,7 +58,7 @@ def test_track_gap_accepts_zero_and_fraction():
 
 def test_preload_lead_default(monkeypatch):
     monkeypatch.delenv("PRELOAD_LEAD_SECONDS", raising=False)
-    assert Settings(_env_file=None).preload_lead_seconds == 20.0
+    assert Settings(_env_file=None).preload_lead_seconds == 10.0
 
 
 def test_preload_lead_rejects_out_of_range():

@@ -76,6 +76,7 @@ describe("useYouTubePlayer", () => {
   afterEach(() => {
     delete (window as unknown as { YT?: unknown }).YT;
     Reflect.deleteProperty(document, "visibilityState");
+    Reflect.deleteProperty(navigator, "connection");
     vi.useRealTimers();
   });
 
@@ -966,15 +967,15 @@ describe("useYouTubePlayer", () => {
     expect(players[0].playVideo).toHaveBeenCalledTimes(1);
   });
 
-  it("pre-rolls the next track muted inside the lead window", async () => {
+  it("cues the next track at the top of the lead window without playing it", async () => {
     vi.useFakeTimers();
     renderHook(() =>
       useYouTubePlayer(
         "yt-player",
         broadcast({
           nextTrack: nextTrack(),
-          secondsUntilStart: 25,
-          preloadLead: 20,
+          secondsUntilStart: 15,
+          preloadLead: 10,
         }),
         vi.fn(),
       ),
@@ -985,7 +986,7 @@ describe("useYouTubePlayer", () => {
     });
     expect(players.length).toBe(1);
     act(() => {
-      vi.advanceTimersByTime(5000); // crosses boundaryAt - 20 s
+      vi.advanceTimersByTime(5000); // crosses boundaryAt - 10 s
     });
     expect(players.length).toBe(2);
     expect(players[1].loadVideoById).toHaveBeenCalledWith({
@@ -993,8 +994,121 @@ describe("useYouTubePlayer", () => {
       startSeconds: 0,
     });
     expect(players[1].mute).toHaveBeenCalled();
-    expect(players[1].playVideo).toHaveBeenCalled();
+    expect(players[1].pauseVideo).toHaveBeenCalled();
+    expect(players[1].playVideo).not.toHaveBeenCalled();
     expect(players[0].loadVideoById).not.toHaveBeenCalled();
+  });
+
+  it("starts the muted preload only inside the last five seconds", async () => {
+    vi.useFakeTimers();
+    const state = broadcast({
+      nextTrack: nextTrack(),
+      secondsUntilStart: 15,
+      preloadLead: 10,
+    });
+    renderHook(() => useYouTubePlayer("yt-player", state, vi.fn()));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    act(() => {
+      vi.advanceTimersByTime(5000); // cue at boundaryAt - 10 s
+    });
+    expect(players[1].pauseVideo).toHaveBeenCalled();
+    expect(players[1].playVideo).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(4000); // boundaryAt - 6 s
+    });
+    expect(players[1].playVideo).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(1000); // boundaryAt - 5 s
+    });
+    expect(players[1].playVideo).toHaveBeenCalledTimes(1);
+    act(() => {
+      vi.advanceTimersByTime(2000); // still before the boundary
+    });
+    expect(players[1].playVideo).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips the pre-roll when Save-Data is enabled", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      value: { saveData: true, effectiveType: "4g" },
+    });
+    renderHook(() =>
+      useYouTubePlayer(
+        "yt-player",
+        broadcast({
+          nextTrack: nextTrack(),
+          secondsUntilStart: 15,
+          preloadLead: 10,
+        }),
+        vi.fn(),
+      ),
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    act(() => {
+      vi.advanceTimersByTime(15000);
+    });
+    expect(players.length).toBe(1);
+  });
+
+  it("skips the pre-roll on a 3G connection", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      value: { saveData: false, effectiveType: "3g" },
+    });
+    renderHook(() =>
+      useYouTubePlayer(
+        "yt-player",
+        broadcast({
+          nextTrack: nextTrack(),
+          secondsUntilStart: 15,
+          preloadLead: 10,
+        }),
+        vi.fn(),
+      ),
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    act(() => {
+      vi.advanceTimersByTime(15000);
+    });
+    expect(players.length).toBe(1);
+  });
+
+  it("pre-rolls on a fast connection", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      value: { saveData: false, effectiveType: "4g" },
+    });
+    renderHook(() =>
+      useYouTubePlayer(
+        "yt-player",
+        broadcast({
+          nextTrack: nextTrack(),
+          secondsUntilStart: 15,
+          preloadLead: 10,
+        }),
+        vi.fn(),
+      ),
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(players.length).toBe(2);
   });
 
   it("does not pre-roll when the lead is disabled", async () => {
