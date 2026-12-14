@@ -3,6 +3,28 @@
 Most recent entries first. Each entry notes whether a Docker container
 restart is required (see `AGENTS.md` for the restart commands).
 
+## 2026-12-14 - keep reviewed track titles and artists across playlist syncs
+
+Playlist sync rewrites each track's `title` and `artist` from YouTube, so a
+hand-corrected upload (a channel name used as the artist, a mislabelled live
+video) would revert on the next sync. A new `track_metadata_overrides` setting
+maps a YouTube video id to the reviewed title and artist; both the playlist
+sync and the library import apply it, while blank or unknown fields are
+ignored.
+
+- Files touched:
+  - `backend/app/library.py`
+  - `backend/app/sync.py`
+  - `backend/tests/test_sync.py`
+  - `backend/tests/test_library_import.py`
+  - `docs/changelog.md`
+- **Container restart required?** Yes — backend only:
+  `docker compose up -d --build backend`
+- **Verification:**
+  - `.venv\Scripts\python.exe -m pytest -q tests/test_sync.py tests/test_library_import.py`
+    (24 passed).
+  - `.venv\Scripts\python.exe -m ruff check app tests` (clean).
+
 ## 2026-12-14 - cue the next track early, buffer it only for the last five seconds
 
 The pre-roll used to play the next track muted for the whole

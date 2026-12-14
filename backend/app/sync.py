@@ -2,7 +2,12 @@ from collections.abc import Callable
 
 from sqlmodel import Session
 
-from app.library import IncomingTrack, apply_video_overrides, reconcile_playlist
+from app.library import (
+    IncomingTrack,
+    apply_track_metadata_overrides,
+    apply_video_overrides,
+    reconcile_playlist,
+)
 from app.models import Playlist, _utcnow
 from app.youtube import TrackData
 
@@ -25,6 +30,7 @@ def sync_playlist(
         for t in tracks
     ]
     apply_video_overrides(session, incoming)
+    apply_track_metadata_overrides(session, incoming)
     reconcile_playlist(
         session,
         playlist,

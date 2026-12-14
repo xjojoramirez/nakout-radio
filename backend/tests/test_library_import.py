@@ -19,6 +19,7 @@ from app.main import create_app
 from app.models import (
     Genre,
     Playlist,
+    Setting,
     TrackCache,
     TrackChartEntry,
     TrackDetail,
@@ -148,6 +149,54 @@ def test_import_creates_library_records(tmp_path):
         detail = s.exec(select(TrackDetail)).one()
         assert detail.album == "Album"
         assert len(s.exec(select(TrackChartEntry)).all()) == 1
+
+
+def test_import_applies_track_metadata_override(tmp_path):
+    engine = _engine(tmp_path)
+    with Session(engine) as s:
+        s.add(
+            Setting(
+                key="track_metadata_overrides",
+                value=(
+                    '{"v1": {"title": "Fixed Title", '
+                    '"artist": "Right Artist"}}'
+                ),
+            )
+        )
+        s.commit()
+
+    first = _snapshot(
+        playlists=[_manifest(count=1)],
+        tracks=[
+            _track(
+                playlists=[_membership()],
+                title="Wrong Title",
+                artist="Uploader",
+            )
+        ],
+    )
+    with Session(engine) as s:
+        apply_snapshot(s, first)
+        s.commit()
+
+    second = _snapshot(
+        playlists=[_manifest(count=1)],
+        tracks=[
+            _track(
+                playlists=[_membership()],
+                title="Still Wrong",
+                artist="Other Uploader",
+            )
+        ],
+    )
+    with Session(engine) as s:
+        apply_snapshot(s, second)
+        s.commit()
+
+    with Session(engine) as s:
+        row = s.exec(select(TrackCache)).one()
+        assert row.title == "Fixed Title"
+        assert row.artist == "Right Artist"
 
 
 def test_import_creates_one_detail_per_video_in_two_playlists(tmp_path):
