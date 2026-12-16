@@ -10,6 +10,7 @@ from app.enrichment.lyrics import (
 )
 from app.enrichment.pipeline import (
     clear_errors,
+    enrich_lyrics_pending,
     enrich_pending,
     enrich_stories_pending,
     enrich_story,
@@ -26,6 +27,7 @@ __all__ = [
     "ProviderError",
     "clear_errors",
     "enrich_lyrics",
+    "enrich_lyrics_pending",
     "lookup_lrclib",
     "lookup_youtube_music",
     "enrich_pending",

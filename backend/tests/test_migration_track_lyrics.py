@@ -39,7 +39,12 @@ def test_track_lyrics_migration_adds_nullable_column(tmp_path):
     }
     assert "lyrics" in columns
     assert columns["lyrics"][3] == 0  # nullable
+    assert "lyrics_at" in columns
+    assert columns["lyrics_at"][3] == 0
+    assert "lyrics_error" in columns
+    assert columns["lyrics_error"][3] == 0
     assert con.execute(
-        "SELECT lyrics FROM trackdetail WHERE youtube_video_id = 'vid1'"
-    ).fetchone() == (None,)
+        "SELECT lyrics, lyrics_at, lyrics_error FROM trackdetail "
+        "WHERE youtube_video_id = 'vid1'"
+    ).fetchone() == (None, None, None)
     con.close()

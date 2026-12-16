@@ -119,6 +119,8 @@ export function TrackLibraryPanel({
             `Enriched ${status.enriched} of ${status.total} tracks · ` +
               `${status.stories} ${
                 status.stories === 1 ? "story" : "stories"
+              } checked · ${status.lyrics} ${
+                status.lyrics === 1 ? "lyric" : "lyrics"
               } checked`,
           );
         }
@@ -169,15 +171,26 @@ export function TrackLibraryPanel({
           enrichStatus.stories_failed,
       )
     : 0;
-  const pending = (enrichStatus?.remaining ?? 0) + storyRemaining;
+  const lyricsRemaining = enrichStatus
+    ? Math.max(
+        0,
+        enrichStatus.total -
+          enrichStatus.lyrics -
+          enrichStatus.lyrics_failed,
+      )
+    : 0;
+  const pending =
+    (enrichStatus?.remaining ?? 0) + storyRemaining + lyricsRemaining;
   const failedCount =
-    (enrichStatus?.failed ?? 0) + (enrichStatus?.stories_failed ?? 0);
+    (enrichStatus?.failed ?? 0) +
+    (enrichStatus?.stories_failed ?? 0) +
+    (enrichStatus?.lyrics_failed ?? 0);
   const checked = enrichStatus
-    ? enrichStatus.enriched + enrichStatus.stories
+    ? enrichStatus.enriched + enrichStatus.stories + enrichStatus.lyrics
     : 0;
   const progressPct =
     enrichStatus && enrichStatus.total > 0
-      ? Math.round((checked / (enrichStatus.total * 2)) * 100)
+      ? Math.round((checked / (enrichStatus.total * 3)) * 100)
       : 0;
 
   return (
@@ -225,7 +238,8 @@ export function TrackLibraryPanel({
           </div>
           <small>
             {enrichStatus.enriched}/{enrichStatus.total} details ·{" "}
-            {enrichStatus.stories}/{enrichStatus.total} stories
+            {enrichStatus.stories}/{enrichStatus.total} stories ·{" "}
+            {enrichStatus.lyrics}/{enrichStatus.total} lyrics
             {failedCount > 0 ? ` · ${failedCount} failed` : ""}
           </small>
         </div>

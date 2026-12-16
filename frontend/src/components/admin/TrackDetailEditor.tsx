@@ -1055,9 +1055,11 @@ export function TrackDetailEditor({
             {detail &&
               (detail.enriched_at ||
                 detail.story_at ||
+                detail.lyrics_at ||
                 detail.needs_review ||
                 detail.enrich_error ||
                 detail.story_error ||
+                detail.lyrics_error ||
                 Object.keys(detail.sources).length > 0) && (
                 <fieldset className="track-editor-section">
                   <legend>Metadata</legend>
@@ -1077,6 +1079,10 @@ export function TrackDetailEditor({
                       ` · Story checked ${new Date(
                         detail.story_at,
                       ).toLocaleDateString()}`}
+                    {detail.lyrics_at &&
+                      ` · Lyrics checked ${new Date(
+                        detail.lyrics_at,
+                      ).toLocaleDateString()}`}
                     {detail.metadata_sources.length > 0 &&
                       ` · ${detail.metadata_sources.join(" · ")}`}
                   </p>
@@ -1085,6 +1091,9 @@ export function TrackDetailEditor({
                   )}
                   {detail.story_error && (
                     <p className="te-warning">{detail.story_error}</p>
+                  )}
+                  {detail.lyrics_error && (
+                    <p className="te-warning">{detail.lyrics_error}</p>
                   )}
                   {Object.keys(detail.sources).length > 0 && (
                     <ul className="te-sources">

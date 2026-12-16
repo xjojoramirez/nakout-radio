@@ -161,6 +161,8 @@ class TrackDetail(SQLModel, table=True):
     enrich_error: str | None = None
     story_at: datetime | None = None
     story_error: str | None = None
+    lyrics_at: datetime | None = None
+    lyrics_error: str | None = None
     needs_review: bool = False
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)

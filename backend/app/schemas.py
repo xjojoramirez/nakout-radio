@@ -444,6 +444,8 @@ class TrackDetailOut(TrackDetailBase):
     enrich_error: str | None = None
     story_at: datetime | None = None
     story_error: str | None = None
+    lyrics_at: datetime | None = None
+    lyrics_error: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     status: Literal["empty", "auto", "curated"] = "empty"
@@ -482,3 +484,5 @@ class EnrichmentStatusOut(BaseModel):
     remaining: int = 0
     stories: int = 0
     stories_failed: int = 0
+    lyrics: int = 0
+    lyrics_failed: int = 0

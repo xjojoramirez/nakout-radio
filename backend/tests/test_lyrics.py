@@ -1,13 +1,21 @@
 """Plain-text lyrics: provider lookups, lock rules and Studio endpoint."""
 
+from datetime import datetime
+
 import httpx
 import pytest
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.db import get_session
-from app.enrichment import enrich_lyrics, lookup_lrclib, lookup_youtube_music
+from app.enrichment import (
+    enrich_lyrics,
+    enrich_lyrics_pending,
+    lookup_lrclib,
+    lookup_youtube_music,
+)
 from app.enrichment.base import ProviderError
-from app.enrichment.lyrics import LyricsData, LyricsOutcome
+from app.enrichment.lyrics import LyricsData
+from app.enrichment.pipeline import progress
 from app.main import create_app
 from app.models import TrackCache, TrackDetail
 
@@ -219,6 +227,8 @@ def test_enrich_lyrics_stores_youtube_music_text_and_credit(tmp_path):
         )
         assert row.sources["lyrics"]["credit"] == "LyricFind"
         assert row.sources["lyrics"]["fetched_at"]
+        assert row.lyrics_at is not None
+        assert row.lyrics_error is None
 
 
 def test_enrich_lyrics_falls_back_to_lrclib_when_youtube_music_fails(tmp_path):
@@ -274,10 +284,15 @@ def test_enrich_lyrics_reports_errors_when_all_providers_fail(tmp_path):
     assert outcome.found is False
     assert len(outcome.errors) == 2
     with Session(engine) as session:
-        assert session.get(TrackDetail, "vid1") is None
+        row = session.get(TrackDetail, "vid1")
+        assert row is not None
+        assert row.lyrics is None
+        assert row.lyrics_at is None
+        assert "YouTube Music" in row.lyrics_error
+        assert "LRCLIB" in row.lyrics_error
 
 
-def test_enrich_lyrics_treats_answered_misses_as_not_found(tmp_path):
+def test_enrich_lyrics_remembers_answered_misses(tmp_path):
     engine = _engine(tmp_path)
     _seed(engine)
 
@@ -289,8 +304,15 @@ def test_enrich_lyrics_treats_answered_misses_as_not_found(tmp_path):
             youtube_music=lambda _vid: None,
             lrclib=lambda *_args: None,
         )
+        row = session.get(TrackDetail, "vid1")
 
-    assert outcome == LyricsOutcome(video_id="vid1")
+    assert outcome.committed is True
+    assert outcome.found is False
+    assert outcome.errors == []
+    assert row is not None
+    assert row.lyrics is None
+    assert row.lyrics_at is not None
+    assert row.lyrics_error is None
 
 
 def test_enrich_lyrics_keeps_locked_and_manual_lyrics(tmp_path):
@@ -385,6 +407,130 @@ def test_enrich_lyrics_refreshes_auto_lyrics_only_with_force(tmp_path):
         assert row.lyrics == "New auto"
         assert row.sources["lyrics"]["provider"] == "youtube_music"
         assert "credit" not in row.sources["lyrics"]
+
+
+# --- bulk backfill ---------------------------------------------------------
+
+
+def test_enrich_lyrics_pending_skips_done_locked_and_manual_tracks(tmp_path):
+    engine = _engine(tmp_path)
+    with Session(engine) as session:
+        for index, video_id in enumerate(("done", "manual", "locked", "todo")):
+            session.add(
+                TrackCache(
+                    playlist_id=None,
+                    youtube_video_id=video_id,
+                    title=f"Song {index}",
+                    artist="Artist",
+                    duration_seconds=200,
+                )
+            )
+        session.add(
+            TrackDetail(
+                youtube_video_id="done",
+                lyrics="Already checked",
+                lyrics_at=datetime(2026, 12, 16),
+            )
+        )
+        session.add(
+            TrackDetail(youtube_video_id="manual", lyrics="Manual words")
+        )
+        session.add(
+            TrackDetail(
+                youtube_video_id="locked",
+                lyrics="Kept words",
+                locked_fields=["lyrics"],
+            )
+        )
+        session.add(TrackDetail(youtube_video_id="todo"))
+        session.commit()
+
+    calls: list[str] = []
+
+    def fake_youtube(video_id):
+        calls.append(video_id)
+        return LyricsData(
+            provider="youtube_music",
+            url=f"https://music.youtube.com/watch?v={video_id}",
+            text="Fetched words",
+        )
+
+    processed = enrich_lyrics_pending(
+        lambda: Session(engine),
+        httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(500))),
+        youtube_music=fake_youtube,
+        lrclib=lambda *_args: None,
+        pause_seconds=0,
+        sleep=lambda _: None,
+    )
+
+    assert processed == 1
+    assert calls == ["todo"]
+    with Session(engine) as session:
+        assert session.get(TrackDetail, "todo").lyrics == "Fetched words"
+        assert session.get(TrackDetail, "todo").lyrics_at is not None
+        assert session.get(TrackDetail, "done").lyrics == "Already checked"
+        assert session.get(TrackDetail, "manual").lyrics == "Manual words"
+        assert session.get(TrackDetail, "locked").lyrics == "Kept words"
+        counts = progress(session)
+    assert counts["lyrics"] == 4
+    assert counts["lyrics_failed"] == 0
+
+
+def test_enrich_lyrics_pending_aborts_after_consecutive_errors(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from app.enrichment import pipeline
+
+    engine = _engine(tmp_path)
+    with Session(engine) as session:
+        for index in range(4):
+            session.add(
+                TrackCache(
+                    playlist_id=None,
+                    youtube_video_id=f"err{index}",
+                    title=f"Track {index}",
+                    artist="Nobody",
+                    duration_seconds=100,
+                )
+            )
+        session.commit()
+
+    def failing(_video_id):
+        raise ProviderError("down")
+
+    def failing_lrclib(*_args):
+        raise ProviderError("down")
+
+    monkeypatch.setattr(
+        pipeline,
+        "get_settings",
+        lambda: SimpleNamespace(
+            enrichment_pause_seconds=0,
+            enrichment_max_consecutive_errors=3,
+        ),
+    )
+
+    processed = enrich_lyrics_pending(
+        lambda: Session(engine),
+        httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(500))),
+        youtube_music=failing,
+        lrclib=failing_lrclib,
+        pause_seconds=0,
+        sleep=lambda _: None,
+    )
+
+    assert processed == 0
+    with Session(engine) as session:
+        failed = session.exec(
+            select(TrackDetail).where(TrackDetail.lyrics_error.is_not(None))
+        ).all()
+        counts = progress(session)
+    assert len(failed) == 3
+    assert counts["lyrics"] == 0
+    assert counts["lyrics_failed"] == 3
 
 
 # --- Studio and public API -------------------------------------------------

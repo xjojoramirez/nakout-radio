@@ -27,6 +27,12 @@ from app.enrichment.base import (
     is_empty,
 )
 from app.enrichment.deezer import lookup_deezer
+from app.enrichment.lyrics import (
+    UNSET as LYRICS_UNSET,
+    LyricsData,
+    LyricsOutcome,
+    enrich_lyrics,
+)
 from app.enrichment.musicbrainz import lookup_musicbrainz
 from app.enrichment.wikipedia import (
     PAUSE_S as WIKI_PAUSE_S,
@@ -44,6 +50,7 @@ UNSET: Any = object()
 
 DEFAULT_PAUSE_S = 0.5
 MB_PAUSE_S = 1.05
+LYRICS_PAUSE_S = 0.5
 
 
 @dataclass
@@ -425,6 +432,86 @@ def enrich_stories_pending(
     return processed
 
 
+def _pending_lyrics_ids(session: Session, limit: int) -> list[str]:
+    unique: dict[str, TrackCache] = {}
+    for row in session.exec(select(TrackCache).order_by(TrackCache.id)).all():
+        unique.setdefault(row.youtube_video_id, row)
+    details = {
+        row.youtube_video_id: row
+        for row in session.exec(select(TrackDetail)).all()
+    }
+    pending: list[str] = []
+    for video_id in unique:
+        detail = details.get(video_id)
+        if detail is not None and (
+            detail.lyrics_at is not None
+            or detail.lyrics_error
+            or "lyrics" in (detail.locked_fields or [])
+            or not is_empty(detail.lyrics)
+        ):
+            continue
+        pending.append(video_id)
+        if len(pending) >= limit:
+            break
+    return pending
+
+
+def enrich_lyrics_pending(
+    session_factory: Callable[[], Session],
+    client: httpx.Client,
+    *,
+    limit: int = 100,
+    pause_seconds: float | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    youtube_music: Callable[[str], LyricsData | None] | None | Any = (
+        LYRICS_UNSET
+    ),
+    lrclib: Callable[..., LyricsData | None] | None | Any = LYRICS_UNSET,
+) -> int:
+    """Fetch lyrics for up to ``limit`` tracks that have not been checked."""
+    settings = get_settings()
+    pause = (
+        settings.enrichment_pause_seconds
+        if pause_seconds is None
+        else pause_seconds
+    )
+    with session_factory() as session:
+        pending = _pending_lyrics_ids(session, limit)
+
+    processed = 0
+    consecutive_errors = 0
+    for video_id in pending:
+        try:
+            with session_factory() as session:
+                outcome = enrich_lyrics(
+                    session,
+                    video_id,
+                    client=client,
+                    youtube_music=youtube_music,
+                    lrclib=lrclib,
+                )
+        except Exception:  # noqa: BLE001 - keep the batch alive
+            logger.exception("lyrics lookup crashed for %s", video_id)
+            outcome = LyricsOutcome(video_id=video_id, errors=["crashed"])
+
+        if outcome.committed:
+            processed += 1
+            consecutive_errors = 0
+        elif outcome.errors:
+            consecutive_errors += 1
+            if consecutive_errors >= settings.enrichment_max_consecutive_errors:
+                logger.warning(
+                    "lyrics enrichment aborted after %d consecutive errors",
+                    consecutive_errors,
+                )
+                break
+
+        delay = max(pause, LYRICS_PAUSE_S)
+        if delay:
+            sleep(delay)
+    return processed
+
+
 def _pending_video_ids(session: Session, limit: int) -> list[str]:
     unique: dict[str, TrackCache] = {}
     for row in session.exec(select(TrackCache).order_by(TrackCache.id)).all():
@@ -512,6 +599,9 @@ def clear_errors(session_factory: Callable[[], Session]) -> int:
             if row.story_error and row.story_at is None:
                 row.story_error = None
                 changed = True
+            if row.lyrics_error and row.lyrics_at is None:
+                row.lyrics_error = None
+                changed = True
             if changed:
                 session.add(row)
                 cleared += 1
@@ -550,6 +640,21 @@ def progress(session: Session) -> dict[str, Any]:
             1
             for row in details.values()
             if row.story_at is None and row.story_error
+        ),
+        "lyrics": sum(
+            1
+            for row in details.values()
+            if row.lyrics_at is not None
+            or not is_empty(row.lyrics)
+            or "lyrics" in (row.locked_fields or [])
+        ),
+        "lyrics_failed": sum(
+            1
+            for row in details.values()
+            if row.lyrics_at is None
+            and row.lyrics_error
+            and is_empty(row.lyrics)
+            and "lyrics" not in (row.locked_fields or [])
         ),
     }
 
@@ -624,6 +729,16 @@ def _worker(retry_failed: bool) -> None:
                 stories += batch
                 logger.info("track stories: %d processed", stories)
             logger.info("track stories finished: %d processed", stories)
+
+            lyrics = 0
+            logger.info("track lyrics started")
+            while True:
+                batch = enrich_lyrics_pending(factory, client)
+                if batch <= 0:
+                    break
+                lyrics += batch
+                logger.info("track lyrics: %d processed", lyrics)
+            logger.info("track lyrics finished: %d processed", lyrics)
     except Exception:  # noqa: BLE001 - background best-effort
         logger.exception("track enrichment aborted")
     finally:

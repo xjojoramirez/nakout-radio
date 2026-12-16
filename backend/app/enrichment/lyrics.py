@@ -256,9 +256,20 @@ def enrich_lyrics(
     if data is None:
         if errors and answered == 0:
             outcome.errors = errors
+            # Leave lyrics_at empty so the bulk run retries after an outage.
+            row.lyrics_error = "; ".join(errors)[:500]
+            session.add(row)
+            session.commit()
             logger.warning(
                 "lyrics lookup failed for %s: %s", video_id, errors
             )
+            return outcome
+        # Definitive miss: remember it so the bulk run does not retry forever.
+        row.lyrics_at = _utcnow()
+        row.lyrics_error = None
+        session.add(row)
+        session.commit()
+        outcome.committed = True
         return outcome
 
     fetched_at = _utcnow().isoformat()
@@ -284,6 +295,8 @@ def enrich_lyrics(
         entry.pop("credit", None)
     sources["lyrics"] = entry
     row.sources = sources
+    row.lyrics_at = _utcnow()
+    row.lyrics_error = None
     session.add(row)
     session.commit()
     session.refresh(row)

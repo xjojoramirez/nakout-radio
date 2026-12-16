@@ -776,6 +776,8 @@ def test_enrichment_status_counts(tmp_path):
         "remaining": 1,
         "stories": 0,
         "stories_failed": 0,
+        "lyrics": 0,
+        "lyrics_failed": 0,
     }
     with Session(engine) as session:
         session.add(

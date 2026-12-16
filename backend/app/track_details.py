@@ -258,6 +258,8 @@ def admin_detail(session: Session, video_id: str) -> TrackDetailOut | None:
             "enrich_error": row.enrich_error if row else None,
             "story_at": row.story_at if row else None,
             "story_error": row.story_error if row else None,
+            "lyrics_at": row.lyrics_at if row else None,
+            "lyrics_error": row.lyrics_error if row else None,
             "created_at": row.created_at if row else None,
             "updated_at": row.updated_at if row else None,
             "status": status_for(row, chart_total),

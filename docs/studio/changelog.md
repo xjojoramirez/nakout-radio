@@ -6,7 +6,7 @@ Newest first.
 
 ## 2026-12-16 — Lyrics for the track on air
 
-Tracks can now carry plain-text lyrics, shown in a Lyrics tab on the radio page when available. In the Studio, paste them into the track editor or press **Fetch lyrics** to pull them from YouTube Music with LRCLIB as a fallback. Your locked or manually edited lyrics are never overwritten.
+Tracks can now carry plain-text lyrics, shown in a Lyrics tab on the radio page when available. In the Studio, paste them into the track editor or press **Fetch lyrics** to pull them from YouTube Music with LRCLIB as a fallback. The station also fills in missing lyrics in the background, with progress shown in the Library. Your locked or manually edited lyrics are never overwritten.
 
 ## 2026-10-26 — The story behind the song
 

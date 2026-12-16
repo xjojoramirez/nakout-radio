@@ -13,12 +13,18 @@ through the library export/import like stories. In Studio, the track editor
 has a multiline Lyrics box and a **Fetch lyrics** button that queries YouTube
 Music by video id via `ytmusicapi` and falls back to LRCLIB by cleaned artist,
 title and duration; locked or manually edited lyrics are never overwritten,
-and hand edits clear stale provider attribution. The radio page's Liner notes
+and hand edits clear stale provider attribution. The background enrichment
+worker also runs a lyrics stage: startup or **Enrich missing** fills plain
+lyrics for every unchecked track, remembers definitive misses with `lyrics_at`
+and transient failures with `lyrics_error`, and the Studio Library progress
+now reports details, stories and lyrics counts. Tracks with existing,
+locked or manually edited lyrics are skipped. The radio page's Liner notes
 gains a Lyrics tab (only when lyrics exist) that preserves line breaks,
 scrolls long text and credits the source.
 
 - Files touched:
   - `backend/alembic/versions/f9a0b1c2d3e4_track_lyrics.py`
+  - `backend/alembic/versions/a0b1c2d3e4f5_track_lyrics_status.py`
   - `backend/app/models.py`
   - `backend/app/schemas.py`
   - `backend/app/track_details.py`
@@ -26,10 +32,12 @@ scrolls long text and credits the source.
   - `backend/app/library_schemas.py`
   - `backend/app/enrichment/base.py`
   - `backend/app/enrichment/lyrics.py`
+  - `backend/app/enrichment/pipeline.py`
   - `backend/app/enrichment/__init__.py`
   - `backend/app/routers/tracks.py`
   - `backend/requirements.txt`
   - `backend/tests/test_lyrics.py`
+  - `backend/tests/test_enrichment.py`
   - `backend/tests/test_migration_track_lyrics.py`
   - `backend/tests/test_library_import.py`
   - `frontend/src/types.ts`
@@ -37,6 +45,7 @@ scrolls long text and credits the source.
   - `frontend/src/components/liner/LinerNotes.tsx`
   - `frontend/src/components/liner/LinerNotes.dom.test.tsx`
   - `frontend/src/components/admin/TrackDetailEditor.tsx`
+  - `frontend/src/components/admin/TrackLibraryPanel.tsx`
   - `frontend/src/components/admin/TrackLibraryPanel.dom.test.tsx`
   - `frontend/src/styles/vintage.css`
   - `frontend/src/styles/listening-room.css`
@@ -47,9 +56,9 @@ scrolls long text and credits the source.
 - **Container restart required?** Yes — both frontend and backend:
   `docker compose up -d --build backend frontend`
 - **Verification:**
-  - Backend: `.venv\Scripts\python.exe -m pytest -q` (521 passed),
+  - Backend: `.venv\Scripts\python.exe -m pytest -q` (523 passed),
     `.venv\Scripts\python.exe -m ruff check .` (clean).
-  - Frontend: `npm test` (387 passed), `npm run typecheck`, `npm run lint`.
+  - Frontend: `npm test` (388 passed), `npm run typecheck`, `npm run lint`.
   - Live smoke check of `lookup_youtube_music` returned plain lyrics through
     `ytmusicapi` 1.12.4.
 

@@ -105,6 +105,8 @@ function detail(
     enrich_error: null,
     story_at: null,
     story_error: null,
+    lyrics_at: null,
+    lyrics_error: null,
     created_at: null,
     updated_at: null,
     status: "curated",
@@ -140,6 +142,8 @@ beforeEach(() => {
     remaining: 1,
     stories: 0,
     stories_failed: 0,
+    lyrics: 0,
+    lyrics_failed: 0,
   });
 });
 
@@ -347,6 +351,8 @@ describe("TrackLibraryPanel", () => {
         remaining: 1,
         stories: 0,
         stories_failed: 0,
+        lyrics: 0,
+        lyrics_failed: 0,
       })
       .mockResolvedValue({
         running: false,
@@ -356,6 +362,8 @@ describe("TrackLibraryPanel", () => {
         remaining: 0,
         stories: 1,
         stories_failed: 0,
+        lyrics: 1,
+        lyrics_failed: 0,
       });
     const { onNotice } = renderPanel();
     await screen.findByText("Blue in Green");
@@ -368,7 +376,7 @@ describe("TrackLibraryPanel", () => {
     await waitFor(() => expect(mocked.enrichMissing).toHaveBeenCalled());
     await waitFor(() =>
       expect(onNotice).toHaveBeenCalledWith(
-        "Enriched 1 of 1 tracks · 1 story checked",
+        "Enriched 1 of 1 tracks · 1 story checked · 1 lyric checked",
       ),
     );
     expect(mocked.listTracks).toHaveBeenCalledTimes(2);
@@ -383,6 +391,8 @@ describe("TrackLibraryPanel", () => {
       remaining: 0,
       stories: 1,
       stories_failed: 0,
+      lyrics: 1,
+      lyrics_failed: 0,
     });
     renderPanel();
 
@@ -400,6 +410,8 @@ describe("TrackLibraryPanel", () => {
       remaining: 0,
       stories: 1,
       stories_failed: 0,
+      lyrics: 1,
+      lyrics_failed: 0,
     });
     renderPanel();
 
@@ -417,6 +429,27 @@ describe("TrackLibraryPanel", () => {
       remaining: 0,
       stories: 0,
       stories_failed: 0,
+      lyrics: 1,
+      lyrics_failed: 0,
+    });
+    renderPanel();
+
+    expect(
+      await screen.findByRole("button", { name: "Enrich missing (1)" }),
+    ).toBeEnabled();
+  });
+
+  it("keeps enriching while lyrics are still pending", async () => {
+    mocked.enrichmentStatus.mockResolvedValue({
+      running: false,
+      total: 1,
+      enriched: 1,
+      failed: 0,
+      remaining: 0,
+      stories: 1,
+      stories_failed: 0,
+      lyrics: 0,
+      lyrics_failed: 0,
     });
     renderPanel();
 
