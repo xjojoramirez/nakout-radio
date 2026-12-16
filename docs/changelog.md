@@ -20,7 +20,9 @@ and transient failures with `lyrics_error`, and the Studio Library progress
 now reports details, stories and lyrics counts. Tracks with existing,
 locked or manually edited lyrics are skipped. The radio page's Liner notes
 gains a Lyrics tab (only when lyrics exist) that preserves line breaks,
-scrolls long text and credits the source.
+scrolls long text and credits the source. Library export/import carries
+`lyrics_at` too, and `scripts/push_lyrics.py` mirrors local lyrics (plus checked
+misses) to live without touching any other detail fields or playlists.
 
 - Files touched:
   - `backend/alembic/versions/f9a0b1c2d3e4_track_lyrics.py`
@@ -40,6 +42,8 @@ scrolls long text and credits the source.
   - `backend/tests/test_enrichment.py`
   - `backend/tests/test_migration_track_lyrics.py`
   - `backend/tests/test_library_import.py`
+  - `backend/tests/test_push_lyrics.py`
+  - `scripts/push_lyrics.py`
   - `frontend/src/types.ts`
   - `frontend/src/api/client.ts`
   - `frontend/src/components/liner/LinerNotes.tsx`
@@ -56,7 +60,7 @@ scrolls long text and credits the source.
 - **Container restart required?** Yes — both frontend and backend:
   `docker compose up -d --build backend frontend`
 - **Verification:**
-  - Backend: `.venv\Scripts\python.exe -m pytest -q` (523 passed),
+  - Backend: `.venv\Scripts\python.exe -m pytest -q` (528 passed),
     `.venv\Scripts\python.exe -m ruff check .` (clean).
   - Frontend: `npm test` (388 passed), `npm run typecheck`, `npm run lint`.
   - Live smoke check of `lookup_youtube_music` returned plain lyrics through

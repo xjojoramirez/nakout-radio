@@ -392,6 +392,7 @@ def _detail_out(session: Session, video_id: str) -> LibraryDetailOut | None:
         dj_note_public=row.dj_note_public,
         lyric_snippet=row.lyric_snippet,
         lyrics=row.lyrics,
+        lyrics_at=row.lyrics_at,
         moods=list(row.moods or []),
         similar_video_ids=list(row.similar_video_ids or []),
         credits=[CreditIn(**entry) for entry in (row.credits or [])],
@@ -600,6 +601,7 @@ def _apply_detail(
         row.needs_review = detail.needs_review
         row.enriched_at = _naive_utc(detail.enriched_at)
         row.story_at = _naive_utc(detail.story_at)
+        row.lyrics_at = _naive_utc(detail.lyrics_at)
         row.created_at = _naive_utc(detail.created_at) or now
         row.updated_at = now
         session.add(row)
@@ -650,7 +652,7 @@ def _apply_detail(
         row.needs_review = True
         changed = True
 
-    for field_name in ("enriched_at", "story_at"):
+    for field_name in ("enriched_at", "story_at", "lyrics_at"):
         value = _naive_utc(getattr(detail, field_name))
         if value is not None and getattr(row, field_name) != value:
             setattr(row, field_name, value)

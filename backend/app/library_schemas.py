@@ -55,6 +55,7 @@ class LibraryDetailOut(BaseModel):
     dj_note_public: bool = True
     lyric_snippet: str | None = None
     lyrics: str | None = None
+    lyrics_at: datetime | None = None
     moods: list[str] = Field(default_factory=list)
     similar_video_ids: list[str] = Field(default_factory=list)
     credits: list[CreditIn] = Field(default_factory=list)

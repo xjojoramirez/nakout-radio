@@ -337,7 +337,10 @@ def test_import_round_trips_lyrics_and_locks_protect_them(tmp_path):
         tracks=[
             _track(
                 playlists=[_membership()],
-                detail=LibraryDetailOut(lyrics="Line one\nLine two"),
+                detail=LibraryDetailOut(
+                    lyrics="Line one\nLine two",
+                    lyrics_at=datetime(2026, 12, 16, 1, 2, 3),
+                ),
             )
         ],
     )
@@ -349,7 +352,9 @@ def test_import_round_trips_lyrics_and_locks_protect_them(tmp_path):
         detail = build_snapshot(s).tracks[0].detail
         assert detail is not None
         assert detail.lyrics == "Line one\nLine two"
+        assert detail.lyrics_at == datetime(2026, 12, 16, 1, 2, 3)
         row = s.exec(select(TrackDetail)).one()
+        assert row.lyrics_at == datetime(2026, 12, 16, 1, 2, 3)
         row.locked_fields = ["lyrics"]
         row.lyrics = "Local words"
         s.add(row)
