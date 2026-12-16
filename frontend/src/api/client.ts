@@ -122,6 +122,11 @@ export const api = {
       `/studio/tracks/${encodeURIComponent(videoId)}/enrich`,
       { method: "POST" },
     ),
+  fetchTrackLyrics: (videoId: string) =>
+    request<StudioTrackDetail>(
+      `/studio/tracks/${encodeURIComponent(videoId)}/lyrics`,
+      { method: "POST" },
+    ),
   genreTracks: (genreId: number) =>
     request<Track[]>(`/studio/genres/${genreId}/tracks`),
   genreQueue: (genreId: number) =>

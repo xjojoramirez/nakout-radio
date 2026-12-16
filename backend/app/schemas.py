@@ -286,6 +286,7 @@ _TEXT_FIELDS = (
     "story",
     "dj_note",
     "lyric_snippet",
+    "lyrics",
 )
 
 
@@ -311,6 +312,7 @@ class TrackDetailIn(BaseModel):
     dj_note: str | None = Field(default=None, max_length=4000)
     dj_note_public: bool = True
     lyric_snippet: str | None = Field(default=None, max_length=200)
+    lyrics: str | None = Field(default=None, max_length=20000)
     moods: list[str] = Field(default_factory=list)
     similar_video_ids: list[str] = Field(default_factory=list)
     credits: list[CreditIn] = Field(default_factory=list)
@@ -422,6 +424,8 @@ class TrackDetailBase(BaseModel):
     story: str | None = None
     dj_note: str | None = None
     lyric_snippet: str | None = None
+    lyrics: str | None = None
+    lyrics_source: str | None = None
     moods: list[str] = Field(default_factory=list)
     credits: list[CreditIn] = Field(default_factory=list)
     links: list[LinkIn] = Field(default_factory=list)

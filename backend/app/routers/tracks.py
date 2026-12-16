@@ -5,6 +5,7 @@ from sqlmodel import Session
 
 from app import enrichment, track_details
 from app.db import get_session
+from app.enrichment import enrich_lyrics
 from app.routers.admin import require_admin
 from app.schemas import (
     EnrichmentStatusOut,
@@ -86,6 +87,26 @@ def enrich_studio_track(
         raise HTTPException(
             status_code=502,
             detail="metadata providers are unavailable, try again later",
+        )
+    detail = track_details.admin_detail(session, video_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="track not found")
+    return detail
+
+
+@studio_router.post(
+    "/tracks/{video_id}/lyrics", response_model=TrackDetailOut
+)
+def fetch_studio_track_lyrics(
+    video_id: str, session: Session = Depends(get_session)
+) -> TrackDetailOut:
+    if track_details.track_row(session, video_id) is None:
+        raise HTTPException(status_code=404, detail="track not found")
+    outcome = enrich_lyrics(session, video_id, force=True)
+    if outcome.errors and not outcome.committed:
+        raise HTTPException(
+            status_code=502,
+            detail="lyrics providers are unavailable, try again later",
         )
     detail = track_details.admin_detail(session, video_id)
     if detail is None:

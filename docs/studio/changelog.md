@@ -4,6 +4,10 @@ Short, user-facing notes for the Studio Changelog dialog. Keep this file free
 of file paths, infrastructure details, issue numbers, and deployment commands.
 Newest first.
 
+## 2026-12-16 — Lyrics for the track on air
+
+Tracks can now carry plain-text lyrics, shown in a Lyrics tab on the radio page when available. In the Studio, paste them into the track editor or press **Fetch lyrics** to pull them from YouTube Music with LRCLIB as a fallback. Your locked or manually edited lyrics are never overwritten.
+
 ## 2026-10-26 — The story behind the song
 
 Liner notes now include the story: where the song came from, how it was written and recorded, plus its chart history (Billboard and charts around the world). Tracks with a story get a **story** badge in the Library. If Wikipedia has nothing, the card says so instead of showing an empty page.

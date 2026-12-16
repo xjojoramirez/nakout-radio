@@ -540,6 +540,14 @@ body:has(.radio-page.listening-room) {
   color: var(--lr-muted);
 }
 
+.radio-page.listening-room .liner-lyrics {
+  color: var(--lr-soft);
+}
+
+.radio-page.listening-room .liner-lyrics:focus-visible {
+  outline-color: var(--lr-line-strong);
+}
+
 .radio-page.listening-room .liner-facts dt {
   color: var(--lr-dim);
 }

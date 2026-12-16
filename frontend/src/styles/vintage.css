@@ -3590,6 +3590,32 @@ body:has(.player-dock) {
   margin: 0;
 }
 
+.liner-lyrics-panel {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.liner-lyrics {
+  width: 100%;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.liner-lyrics:focus-visible {
+  outline: 1px solid var(--border-strong);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.liner-lyrics-panel .liner-attribution {
+  margin-top: 0;
+}
+
 .liner-attribution {
   display: inline-block;
   margin-top: 4px;
@@ -4123,6 +4149,37 @@ body:has(.player-dock) {
 .te-chart-row .btn,
 .te-row .btn {
   white-space: nowrap;
+}
+
+.te-lyrics {
+  display: grid;
+  gap: 6px;
+}
+
+.te-lyrics-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.te-lyrics-head label {
+  font: 500 0.68rem var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.te-lyrics-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.te-lyrics .hint {
+  margin: 0;
 }
 
 .te-check {

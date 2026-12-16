@@ -26,6 +26,7 @@ const LOCKABLE_FIELDS = [
   "story",
   "dj_note",
   "lyric_snippet",
+  "lyrics",
   "moods",
   "credits",
   "links",
@@ -91,6 +92,7 @@ interface Draft {
   dj_note: string;
   dj_note_public: boolean;
   lyric_snippet: string;
+  lyrics: string;
   moods: string;
   credits: CreditDraft[];
   links: LinkDraft[];
@@ -124,6 +126,7 @@ function draftFrom(detail: StudioTrackDetail): Draft {
     dj_note: text(detail.dj_note),
     dj_note_public: detail.dj_note_public,
     lyric_snippet: text(detail.lyric_snippet),
+    lyrics: text(detail.lyrics),
     moods: detail.moods.join(", "),
     credits: detail.credits.map((credit) => ({
       role: credit.role,
@@ -189,6 +192,7 @@ function payloadFrom(draft: Draft, protect: boolean): TrackDetailInput {
     dj_note: nullable(draft.dj_note),
     dj_note_public: draft.dj_note_public,
     lyric_snippet: nullable(draft.lyric_snippet),
+    lyrics: nullable(draft.lyrics),
     moods: splitList(draft.moods),
     credits: draft.credits
       .filter((credit) => credit.role.trim() || credit.name.trim())
@@ -242,6 +246,7 @@ export function TrackDetailEditor({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [fetching, setFetching] = useState(false);
+  const [fetchingLyrics, setFetchingLyrics] = useState(false);
   const [error, setError] = useState("");
   const [protect, setProtect] = useState(true);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -456,6 +461,28 @@ export function TrackDetailEditor({
       setError(messageFor(failure));
     } finally {
       setFetching(false);
+    }
+  };
+
+  const fetchLyrics = async () => {
+    setFetchingLyrics(true);
+    setError("");
+    try {
+      const before = detail?.lyrics ?? "";
+      const saved = await api.fetchTrackLyrics(videoId);
+      setDetail(saved);
+      setDraft(draftFrom(saved));
+      if ((saved.lyrics ?? "") && saved.lyrics !== before) {
+        onSaved("Lyrics fetched");
+      } else if (saved.lyrics) {
+        onSaved("Lyrics unchanged");
+      } else {
+        onSaved("No lyrics found for this track");
+      }
+    } catch (failure) {
+      setError(messageFor(failure));
+    } finally {
+      setFetchingLyrics(false);
     }
   };
 
@@ -742,6 +769,40 @@ export function TrackDetailEditor({
                   }
                 />
               </label>
+              <div className="te-lyrics">
+                <div className="te-lyrics-head">
+                  <label htmlFor="track-editor-lyrics">Lyrics</label>
+                  <div className="te-lyrics-actions">
+                    {detail?.lyrics_source && (
+                      <span className="hint">
+                        Source: {detail.lyrics_source}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={fetchLyrics}
+                      disabled={
+                        loading || fetching || fetchingLyrics || saving
+                      }
+                    >
+                      {fetchingLyrics ? "Fetching lyrics…" : "Fetch lyrics"}
+                    </button>
+                  </div>
+                </div>
+                <textarea
+                  id="track-editor-lyrics"
+                  rows={10}
+                  maxLength={20000}
+                  placeholder="Plain text lyrics (line breaks preserved)"
+                  value={draft.lyrics}
+                  onChange={(event) => update("lyrics", event.target.value)}
+                />
+                <p className="hint">
+                  Fetches plain lyrics from YouTube Music, with LRCLIB as
+                  fallback. Locked or manually edited lyrics are kept.
+                </p>
+              </div>
               <label className="field">
                 Moods
                 <input

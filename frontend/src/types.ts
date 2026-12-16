@@ -168,6 +168,8 @@ export interface TrackDetail {
   story: string | null;
   dj_note: string | null;
   lyric_snippet: string | null;
+  lyrics: string | null;
+  lyrics_source: string | null;
   moods: string[];
   credits: TrackCredit[];
   links: TrackLink[];
@@ -241,6 +243,7 @@ export type TrackDetailInput = Omit<
   | "similar"
   | "sources"
   | "metadata_sources"
+  | "lyrics_source"
   | "nakout_playlists"
   | "needs_review"
   | "enriched_at"

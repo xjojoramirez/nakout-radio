@@ -3,7 +3,7 @@
 from sqlalchemy import func
 from sqlmodel import Session, delete, select
 
-from app.enrichment.base import metadata_sources
+from app.enrichment.base import lyrics_source, metadata_sources
 from app.models import (
     Genre,
     Playlist,
@@ -45,6 +45,7 @@ _DETAIL_FIELDS = (
     "dj_note",
     "dj_note_public",
     "lyric_snippet",
+    "lyrics",
     "moods",
     "similar_video_ids",
     "credits",
@@ -71,6 +72,7 @@ _TEXT_CONTENT_FIELDS = (
     "story",
     "dj_note",
     "lyric_snippet",
+    "lyrics",
 )
 
 # Fields counted by the Studio completeness meter.
@@ -206,6 +208,8 @@ def _base_payload(
             row.dj_note if row and row.dj_note_public else None
         ),
         "lyric_snippet": row.lyric_snippet if row else None,
+        "lyrics": row.lyrics if row else None,
+        "lyrics_source": lyrics_source(row),
         "moods": list(row.moods or []) if row else [],
         "credits": list(row.credits or []) if row else [],
         "links": list(row.links or []) if row else [],
@@ -273,6 +277,7 @@ def save_detail(
     row = session.get(TrackDetail, video_id)
     if row is None:
         row = TrackDetail(youtube_video_id=video_id)
+    previous_lyrics = row.lyrics
     for field in _DETAIL_FIELDS:
         value = getattr(data, field)
         if field == "credits" or field == "links":
@@ -294,8 +299,12 @@ def save_detail(
         )
     # The charts in this payload are now curated; a later fetch must not
     # replace them, even when the editor saved with protection off.
+    # Hand-edited lyrics also stop claiming provider attribution.
     sources = dict(row.sources or {})
-    if sources.pop("charts", None) is not None:
+    changed_sources = sources.pop("charts", None) is not None
+    if row.lyrics != previous_lyrics and sources.pop("lyrics", None) is not None:
+        changed_sources = True
+    if changed_sources:
         row.sources = sources
     session.commit()
     session.refresh(row)

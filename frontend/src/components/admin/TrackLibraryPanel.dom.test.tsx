@@ -17,6 +17,7 @@ vi.mock("../../api/client", () => ({
     enrichmentStatus: vi.fn(),
     enrichMissing: vi.fn(),
     enrichTrack: vi.fn(),
+    fetchTrackLyrics: vi.fn(),
   },
 }));
 
@@ -28,6 +29,7 @@ const mocked = api as unknown as {
   enrichmentStatus: ReturnType<typeof vi.fn>;
   enrichMissing: ReturnType<typeof vi.fn>;
   enrichTrack: ReturnType<typeof vi.fn>;
+  fetchTrackLyrics: ReturnType<typeof vi.fn>;
 };
 
 function item(overrides: Partial<TrackLibraryItem> = {}): TrackLibraryItem {
@@ -80,6 +82,8 @@ function detail(
     dj_note: null,
     dj_note_public: true,
     lyric_snippet: null,
+    lyrics: null,
+    lyrics_source: null,
     moods: [],
     credits: [{ role: "Trumpet", name: "Miles Davis" }],
     links: [],
@@ -435,6 +439,53 @@ describe("TrackLibraryPanel", () => {
     renderPanel();
 
     expect(await screen.findByText("review")).toBeInTheDocument();
+  });
+
+  it("fetches lyrics into the editor and saves them protected", async () => {
+    mocked.studioTrack.mockResolvedValue(detail());
+    mocked.fetchTrackLyrics.mockResolvedValue(
+      detail({
+        lyrics: "Blue in green\nBring out the rain",
+        lyrics_source: "LyricFind via YouTube Music",
+        sources: {
+          lyrics: {
+            provider: "youtube_music",
+            url: "https://music.youtube.com/watch?v=vid1",
+            fetched_at: "2026-12-16T00:00:00",
+          },
+        },
+      }),
+    );
+    const { onNotice } = renderPanel();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Blue in Green/ }),
+    );
+    const lyrics = await screen.findByLabelText("Lyrics");
+    expect(lyrics).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Fetch lyrics" }));
+
+    await waitFor(() =>
+      expect(mocked.fetchTrackLyrics).toHaveBeenCalledWith("vid1"),
+    );
+    await waitFor(() =>
+      expect(lyrics).toHaveValue("Blue in green\nBring out the rain"),
+    );
+    expect(onNotice).toHaveBeenCalledWith("Lyrics fetched");
+    expect(
+      screen.getByText("Source: LyricFind via YouTube Music"),
+    ).toBeInTheDocument();
+
+    mocked.saveStudioTrack.mockResolvedValue(
+      detail({ lyrics: "Blue in green\nBring out the rain" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(mocked.saveStudioTrack).toHaveBeenCalled());
+    const [videoId, payload] = mocked.saveStudioTrack.mock.calls[0];
+    expect(videoId).toBe("vid1");
+    expect(payload.lyrics).toBe("Blue in green\nBring out the rain");
+    expect(payload.locked_fields).toContain("lyrics");
   });
 
   it("fetches provider details into the editor", async () => {

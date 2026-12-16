@@ -110,6 +110,7 @@ LOCKABLE_FIELDS: tuple[str, ...] = (
     "story",
     "dj_note",
     "lyric_snippet",
+    "lyrics",
     "moods",
     "credits",
     "links",
@@ -148,6 +149,7 @@ class TrackDetail(SQLModel, table=True):
     dj_note: str | None = None
     dj_note_public: bool = True
     lyric_snippet: str | None = None
+    lyrics: str | None = None
     moods: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     similar_video_ids: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     credits: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
