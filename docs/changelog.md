@@ -3,6 +3,69 @@
 Most recent entries first. Each entry notes whether a Docker container
 restart is required (see `AGENTS.md` for the restart commands).
 
+## 2026-12-16 - plain-text lyrics for tracks
+
+Tracks now have a full plain-text `lyrics` field stored in our own track
+details API, alongside the existing short `lyric_snippet` pull-quote. The
+public detail payload exposes `lyrics` and a derived `lyrics_source`
+attribution; the field is lockable, counts as detail content, and round-trips
+through the library export/import like stories. In Studio, the track editor
+has a multiline Lyrics box and a **Fetch lyrics** button that queries YouTube
+Music by video id via `ytmusicapi` and falls back to LRCLIB by cleaned artist,
+title and duration; locked or manually edited lyrics are never overwritten,
+and hand edits clear stale provider attribution. The background enrichment
+worker also runs a lyrics stage: startup or **Enrich missing** fills plain
+lyrics for every unchecked track, remembers definitive misses with `lyrics_at`
+and transient failures with `lyrics_error`, and the Studio Library progress
+now reports details, stories and lyrics counts. Tracks with existing,
+locked or manually edited lyrics are skipped. The radio page's Liner notes
+gains a Lyrics tab (only when lyrics exist) that preserves line breaks,
+scrolls long text and credits the source. Library export/import carries
+`lyrics_at` too, and `scripts/push_lyrics.py` mirrors local lyrics (plus checked
+misses) to live without touching any other detail fields or playlists.
+
+- Files touched:
+  - `backend/alembic/versions/f9a0b1c2d3e4_track_lyrics.py`
+  - `backend/alembic/versions/a0b1c2d3e4f5_track_lyrics_status.py`
+  - `backend/app/models.py`
+  - `backend/app/schemas.py`
+  - `backend/app/track_details.py`
+  - `backend/app/library.py`
+  - `backend/app/library_schemas.py`
+  - `backend/app/enrichment/base.py`
+  - `backend/app/enrichment/lyrics.py`
+  - `backend/app/enrichment/pipeline.py`
+  - `backend/app/enrichment/__init__.py`
+  - `backend/app/routers/tracks.py`
+  - `backend/requirements.txt`
+  - `backend/tests/test_lyrics.py`
+  - `backend/tests/test_enrichment.py`
+  - `backend/tests/test_migration_track_lyrics.py`
+  - `backend/tests/test_library_import.py`
+  - `backend/tests/test_push_lyrics.py`
+  - `scripts/push_lyrics.py`
+  - `frontend/src/types.ts`
+  - `frontend/src/api/client.ts`
+  - `frontend/src/components/liner/LinerNotes.tsx`
+  - `frontend/src/components/liner/LinerNotes.dom.test.tsx`
+  - `frontend/src/components/admin/TrackDetailEditor.tsx`
+  - `frontend/src/components/admin/TrackLibraryPanel.tsx`
+  - `frontend/src/components/admin/TrackLibraryPanel.dom.test.tsx`
+  - `frontend/src/styles/vintage.css`
+  - `frontend/src/styles/listening-room.css`
+  - `frontend/src/pages/RadioPage.dom.test.tsx`
+  - `frontend/src/hooks/useTrackDetails.dom.test.ts`
+  - `docs/studio/changelog.md`
+  - `docs/changelog.md`
+- **Container restart required?** Yes — both frontend and backend:
+  `docker compose up -d --build backend frontend`
+- **Verification:**
+  - Backend: `.venv\Scripts\python.exe -m pytest -q` (528 passed),
+    `.venv\Scripts\python.exe -m ruff check .` (clean).
+  - Frontend: `npm test` (388 passed), `npm run typecheck`, `npm run lint`.
+  - Live smoke check of `lookup_youtube_music` returned plain lyrics through
+    `ytmusicapi` 1.12.4.
+
 ## 2026-12-14 - keep reviewed track titles and artists across playlist syncs
 
 Playlist sync rewrites each track's `title` and `artist` from YouTube, so a

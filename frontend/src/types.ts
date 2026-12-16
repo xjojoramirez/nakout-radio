@@ -168,6 +168,8 @@ export interface TrackDetail {
   story: string | null;
   dj_note: string | null;
   lyric_snippet: string | null;
+  lyrics: string | null;
+  lyrics_source: string | null;
   moods: string[];
   credits: TrackCredit[];
   links: TrackLink[];
@@ -193,6 +195,8 @@ export interface StudioTrackDetail extends TrackDetail {
   enrich_error: string | null;
   story_at: string | null;
   story_error: string | null;
+  lyrics_at: string | null;
+  lyrics_error: string | null;
   created_at: string | null;
   updated_at: string | null;
   status: "empty" | "auto" | "curated";
@@ -231,6 +235,8 @@ export interface EnrichmentStatus {
   remaining: number;
   stories: number;
   stories_failed: number;
+  lyrics: number;
+  lyrics_failed: number;
 }
 
 export type TrackDetailInput = Omit<
@@ -241,12 +247,15 @@ export type TrackDetailInput = Omit<
   | "similar"
   | "sources"
   | "metadata_sources"
+  | "lyrics_source"
   | "nakout_playlists"
   | "needs_review"
   | "enriched_at"
   | "enrich_error"
   | "story_at"
   | "story_error"
+  | "lyrics_at"
+  | "lyrics_error"
   | "created_at"
   | "updated_at"
   | "status"

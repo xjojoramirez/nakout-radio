@@ -328,6 +328,57 @@ def test_import_does_not_reorder_existing_locks(tmp_path):
         ]
 
 
+def test_import_round_trips_lyrics_and_locks_protect_them(tmp_path):
+    from app.library import build_snapshot
+
+    engine = _engine(tmp_path)
+    first = _snapshot(
+        playlists=[_manifest(count=1)],
+        tracks=[
+            _track(
+                playlists=[_membership()],
+                detail=LibraryDetailOut(
+                    lyrics="Line one\nLine two",
+                    lyrics_at=datetime(2026, 12, 16, 1, 2, 3),
+                ),
+            )
+        ],
+    )
+    with Session(engine) as s:
+        apply_snapshot(s, first)
+        s.commit()
+
+    with Session(engine) as s:
+        detail = build_snapshot(s).tracks[0].detail
+        assert detail is not None
+        assert detail.lyrics == "Line one\nLine two"
+        assert detail.lyrics_at == datetime(2026, 12, 16, 1, 2, 3)
+        row = s.exec(select(TrackDetail)).one()
+        assert row.lyrics_at == datetime(2026, 12, 16, 1, 2, 3)
+        row.locked_fields = ["lyrics"]
+        row.lyrics = "Local words"
+        s.add(row)
+        s.commit()
+
+    second = _snapshot(
+        playlists=[_manifest(count=1)],
+        tracks=[
+            _track(
+                playlists=[_membership()],
+                detail=LibraryDetailOut(lyrics="Live words"),
+            )
+        ],
+    )
+    with Session(engine) as s:
+        out = apply_snapshot(s, second)
+        s.commit()
+
+    assert out.locked_fields_skipped >= 1
+    with Session(engine) as s:
+        row = s.exec(select(TrackDetail)).one()
+        assert row.lyrics == "Local words"
+
+
 def test_dj_note_lock_protects_public_flag(tmp_path):
     engine = _engine(tmp_path)
     first = _snapshot(

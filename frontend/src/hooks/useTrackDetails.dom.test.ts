@@ -36,6 +36,8 @@ function detail(id: string, overrides: Partial<TrackDetail> = {}): TrackDetail {
     story: null,
     dj_note: null,
     lyric_snippet: null,
+    lyrics: null,
+    lyrics_source: null,
     moods: [],
     credits: [],
     links: [],

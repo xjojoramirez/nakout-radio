@@ -28,6 +28,8 @@ function detail(overrides: Partial<TrackDetail> = {}): TrackDetail {
     story: "Recorded in two sessions in 1959.",
     dj_note: "One for the rainy window.",
     lyric_snippet: null,
+    lyrics: null,
+    lyrics_source: null,
     moods: ["late night", "rainy day"],
     credits: [
       { role: "Trumpet", name: "Miles Davis" },
@@ -176,6 +178,74 @@ describe("LinerNotes", () => {
     expect(
       screen.getByText("Frankie Valli & The Four Seasons"),
     ).toBeInTheDocument();
+  });
+
+  it("hides the lyrics tab when the track has no lyrics", () => {
+    render(<LinerNotes status="ready" detail={detail()} />);
+
+    expect(
+      screen.queryByRole("tab", { name: "Lyrics" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows plain-text lyrics and their source in the lyrics tab", () => {
+    render(
+      <LinerNotes
+        status="ready"
+        detail={detail({
+          lyrics: "First line\nSecond line\n\nThird line",
+          lyrics_source: "LyricFind via YouTube Music",
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Lyrics" }));
+
+    const lyrics = screen.getByRole("region", { name: "Lyrics" });
+    expect(lyrics.textContent).toBe("First line\nSecond line\n\nThird line");
+    expect(
+      screen.getByText("Lyrics: LyricFind via YouTube Music"),
+    ).toBeInTheDocument();
+  });
+
+  it("opens on lyrics when a track has only lyrics", () => {
+    render(
+      <LinerNotes
+        status="ready"
+        detail={detail({
+          album: null,
+          album_artist: null,
+          release_date: null,
+          release_year: null,
+          label: null,
+          catalog_number: null,
+          genres: [],
+          bpm: null,
+          musical_key: null,
+          country: null,
+          language: null,
+          summary: null,
+          story: null,
+          dj_note: null,
+          lyric_snippet: null,
+          lyrics: "Only the words",
+          lyrics_source: null,
+          moods: [],
+          credits: [],
+          links: [],
+          charts: [],
+          similar: [],
+        })}
+      />,
+    );
+
+    expect(screen.getByRole("tab", { name: "Lyrics" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("region", { name: "Lyrics" })).toHaveTextContent(
+      "Only the words",
+    );
   });
 
   it("switches to the chart history tab", () => {

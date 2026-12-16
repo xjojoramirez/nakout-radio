@@ -56,6 +56,8 @@ function detail(overrides: Partial<TrackDetail> = {}): TrackDetail {
     story: "Recorded in two sessions in 1959.",
     dj_note: null,
     lyric_snippet: null,
+    lyrics: null,
+    lyrics_source: null,
     moods: [],
     credits: [],
     links: [

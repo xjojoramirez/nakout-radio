@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { TrackCredit, TrackDetail, TrackDetailStatus } from "../../types";
 
-type TabId = "story" | "details" | "charts";
+type TabId = "story" | "lyrics" | "details" | "charts";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "story", label: "Story" },
+  { id: "lyrics", label: "Lyrics" },
   { id: "details", label: "Details" },
   { id: "charts", label: "Charts" },
 ];
@@ -106,6 +107,7 @@ function preferredTab(detail: TrackDetail): TabId {
   if (hasStory(detail)) return "story";
   if (hasFacts(detail)) return "details";
   if (detail.charts.length > 0) return "charts";
+  if (detail.lyrics) return "lyrics";
   return "story";
 }
 
@@ -145,6 +147,28 @@ function StoryPanel({ detail }: { detail: TrackDetail }) {
         >
           Story source: {source.label}
         </a>
+      )}
+    </div>
+  );
+}
+
+function LyricsPanel({ detail }: { detail: TrackDetail }) {
+  if (!detail.lyrics) {
+    return <p className="liner-empty">No lyrics for this track yet.</p>;
+  }
+
+  return (
+    <div className="liner-lyrics-panel">
+      <div
+        className="liner-lyrics"
+        role="region"
+        aria-label="Lyrics"
+        tabIndex={0}
+      >
+        {detail.lyrics}
+      </div>
+      {detail.lyrics_source && (
+        <p className="liner-attribution">Lyrics: {detail.lyrics_source}</p>
       )}
     </div>
   );
@@ -334,19 +358,26 @@ export function LinerNotes({ detail, status, onRetry }: Props) {
 
   if (status === "idle") return null;
 
-  const active = detail ? tab : "story";
+  const tabs = detail?.lyrics
+    ? TABS
+    : TABS.filter((entry) => entry.id !== "lyrics");
+  const active: TabId = detail
+    ? tab === "lyrics" && !detail.lyrics
+      ? "story"
+      : tab
+    : "story";
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     let next = index;
-    if (event.key === "ArrowRight") next = (index + 1) % TABS.length;
+    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
     else if (event.key === "ArrowLeft")
-      next = (index - 1 + TABS.length) % TABS.length;
+      next = (index - 1 + tabs.length) % tabs.length;
     else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = TABS.length - 1;
+    else if (event.key === "End") next = tabs.length - 1;
     else return;
 
     event.preventDefault();
-    const id = TABS[next].id;
+    const id = tabs[next].id;
     setTab(id);
     tabRefs.current[id]?.focus();
   };
@@ -389,7 +420,7 @@ export function LinerNotes({ detail, status, onRetry }: Props) {
       {status === "ready" && detail && (
         <>
           <div className="liner-tabs" role="tablist" aria-label="Track details">
-            {TABS.map((entry, index) => (
+            {tabs.map((entry, index) => (
               <button
                 key={entry.id}
                 type="button"
@@ -417,6 +448,7 @@ export function LinerNotes({ detail, status, onRetry }: Props) {
             tabIndex={0}
           >
             {active === "story" && <StoryPanel detail={detail} />}
+            {active === "lyrics" && <LyricsPanel detail={detail} />}
             {active === "details" && <FactsPanel detail={detail} />}
             {active === "charts" && <ChartsPanel detail={detail} />}
           </div>

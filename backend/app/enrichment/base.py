@@ -8,6 +8,8 @@ from typing import Any, Literal
 PROVIDER_LABELS = {
     "deezer": "Deezer",
     "musicbrainz": "MusicBrainz",
+    "youtube_music": "YouTube Music",
+    "lrclib": "LRCLIB",
 }
 
 USER_AGENT = "nakout-radio/1.0 (+https://github.com/xjojoramirez/nakout-radio)"
@@ -88,3 +90,25 @@ def metadata_sources(row: Any) -> list[str]:
     order = {"deezer": 0, "musicbrainz": 1}
     providers.sort(key=lambda name: (order.get(name, 99), name))
     return [PROVIDER_LABELS.get(name, name.title()) for name in providers]
+
+
+def lyrics_source(row: Any) -> str | None:
+    """Public attribution line for lyrics, or None for manual/absent lyrics."""
+    if row is None or is_empty(getattr(row, "lyrics", None)):
+        return None
+    entry = (row.sources or {}).get("lyrics")
+    if not isinstance(entry, dict):
+        return None
+    provider = entry.get("provider")
+    label = (
+        PROVIDER_LABELS.get(provider, provider.replace("_", " ").title())
+        if isinstance(provider, str) and provider
+        else None
+    )
+    credit = entry.get("credit")
+    if isinstance(credit, str) and credit.strip():
+        cleaned = credit.strip()
+        if label and cleaned.casefold() != label.casefold():
+            return f"{cleaned} via {label}"
+        return cleaned
+    return label
