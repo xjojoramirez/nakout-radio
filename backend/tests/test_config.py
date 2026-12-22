@@ -39,6 +39,22 @@ def test_health(client):
     assert resp.json() == {"status": "ok"}
 
 
+def test_health_does_not_need_a_worker_thread():
+    import inspect
+
+    from fastapi.routing import APIRoute
+
+    from app.main import create_app
+
+    app = create_app()
+    route = next(
+        route
+        for route in app.routes
+        if isinstance(route, APIRoute) and route.path == "/api/health"
+    )
+    assert inspect.iscoroutinefunction(route.endpoint)
+
+
 def test_track_gap_default(monkeypatch):
     monkeypatch.delenv("TRACK_GAP_SECONDS", raising=False)
     assert Settings(_env_file=None).track_gap_seconds == 2.0

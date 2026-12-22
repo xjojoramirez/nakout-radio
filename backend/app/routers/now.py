@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 from sqlmodel import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.broadcast import get_current, utcnow
 from app.config import get_settings
@@ -41,5 +42,11 @@ def build_now(session: Session, ts: datetime) -> NowOut:
 
 
 @router.get("/now", response_model=NowOut)
-def now(session: Session = Depends(get_session)) -> NowOut:
-    return build_now(session, utcnow())
+async def now(session: Session = Depends(get_session)) -> NowOut:
+    # Keep the blocking broadcast/DB work in a worker thread, but keep the
+    # route itself a coroutine so FastAPI validates and serializes the
+    # response on the event loop.  A sync route would serialize in the same
+    # bounded AnyIO worker pool; under a burst, every worker can end up
+    # waiting for the broadcast lock while requests that already hold a DB
+    # connection wait for a free worker to serialize, deadlocking the pool.
+    return await run_in_threadpool(build_now, session, utcnow())

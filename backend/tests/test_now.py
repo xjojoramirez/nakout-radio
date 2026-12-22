@@ -389,6 +389,19 @@ def test_now_endpoint_reports_preload_lead(tmp_path):
     assert body["preload_lead_seconds"] == get_settings().preload_lead_seconds
 
 
+def test_broadcast_endpoints_are_coroutines():
+    # Regression test for the AnyIO worker-pool deadlock: lock-first route
+    # handlers must be coroutine functions so FastAPI serializes their
+    # responses on the event loop instead of another worker thread while the
+    # request's DB session still holds a connection.
+    import inspect
+
+    from app.routers import now, schedule
+
+    assert inspect.iscoroutinefunction(now.now)
+    assert inspect.iscoroutinefunction(schedule.schedule_now)
+
+
 def test_now_track_carries_the_loudness_offset(tmp_path):
     engine = _engine(tmp_path)
     with Session(engine) as s:
