@@ -3,6 +3,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
 from sqlmodel import Session, select
+from starlette.concurrency import run_in_threadpool
 
 from app.broadcast import get_current, utcnow
 from app.config import get_settings
@@ -32,9 +33,7 @@ def _last_slot_before(
     return None
 
 
-@router.get("/now", response_model=CurrentGenreOut)
-def schedule_now(session: Session = Depends(get_session)) -> CurrentGenreOut:
-    ts = utcnow()
+def _build_current(session: Session, ts: datetime) -> CurrentGenreOut:
     state = get_current(session, ts)
     genre_out = None
     if state.genre is not None:
@@ -55,6 +54,16 @@ def schedule_now(session: Session = Depends(get_session)) -> CurrentGenreOut:
         offset_seconds=state.offset_seconds,
         server_time=ts.replace(tzinfo=timezone.utc).isoformat(),
     )
+
+
+@router.get("/now", response_model=CurrentGenreOut)
+async def schedule_now(
+    session: Session = Depends(get_session),
+) -> CurrentGenreOut:
+    # Coroutine endpoint on purpose: see app/routers/now.py.  FastAPI would
+    # otherwise serialize the response in the bounded worker pool while this
+    # request still holds a DB connection and the broadcast lock.
+    return await run_in_threadpool(_build_current, session, utcnow())
 
 
 def _slot_today(slot: ScheduleSlot, genres: dict[int, Genre]) -> SlotTodayOut:

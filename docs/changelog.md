@@ -3,6 +3,39 @@
 Most recent entries first. Each entry notes whether a Docker container
 restart is required (see `AGENTS.md` for the restart commands).
 
+## 2026-12-22 - fix backend worker-pool deadlock in broadcast endpoints
+
+The public `/api/now` and `/api/schedule/now` handlers were synchronous
+routes that waited on the global broadcast lock inside the bounded AnyIO
+worker thread pool, while their DB sessions kept connections checked out
+until FastAPI serialized the response in that same pool. A burst of
+requests could fill every worker with lock waiters, leaving the lock holder
+waiting for a pooled DB connection and connection-holding requests waiting
+for a worker to serialize their responses; the pool timed out every 30s and
+the sync `/api/health` handler could no longer respond, marking the
+container unhealthy. Both handlers are now coroutine endpoints that offload
+their blocking DB/broadcast work with `run_in_threadpool`, so FastAPI
+validates and serializes responses on the event loop instead of competing
+for a worker slot. `/api/health` is now async as well so container
+healthchecks do not depend on the worker pool. Added regression tests
+pinning the coroutine endpoints.
+
+- Files touched:
+  - `backend/app/routers/now.py`
+  - `backend/app/routers/schedule.py`
+  - `backend/app/main.py`
+  - `backend/tests/test_now.py`
+  - `backend/tests/test_config.py`
+  - `docs/changelog.md`
+- **Container restart required?** Yes - backend only:
+  `docker compose up -d --build backend`
+- **Verification:**
+  - `backend\.venv\Scripts\python.exe -m pytest -q` -> 530 passed, 1 warning
+  - `backend\.venv\Scripts\python.exe -m ruff check app tests` -> all checks passed
+  - Local ASGI burst repro: 80 concurrent `/api/now` requests now complete
+    with 200s and the connection pool returns to checkedout=0 (previously
+    deadlocked with the pool exhausted).
+
 ## 2026-12-16 - plain-text lyrics for tracks
 
 Tracks now have a full plain-text `lyrics` field stored in our own track

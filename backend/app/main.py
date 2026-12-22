@@ -35,7 +35,10 @@ def create_app() -> FastAPI:
     )
 
     @app.get("/api/health")
-    def health() -> dict[str, str]:
+    async def health() -> dict[str, str]:
+        # Keep the container healthcheck independent of the AnyIO worker
+        # thread pool so a burst of blocking endpoints cannot make the
+        # container report itself unhealthy.
         return {"status": "ok"}
 
     from app.routers import (
